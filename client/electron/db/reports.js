@@ -58,10 +58,31 @@ async function overview() {
 async function byCategory() {
   requireAuth();
   const pool = getPool();
+  const official = [
+    'Orientation',
+    'Process Certification',
+    'Inspection Certification',
+    'New Employees Training',
+    'Taping Certification',
+    'Technician Basic Training',
+    'Measuring Certification',
+    "Leader's Training",
+    'Technician Specialized Training',
+  ];
   const [rows] = await pool.query(
-    "SELECT category, COUNT(*) AS count FROM trainings WHERE category <> '' GROUP BY category ORDER BY count DESC"
+    `SELECT category, COUNT(*) AS count
+     FROM trainings
+     WHERE is_archived = 0 AND category IN (?)
+     GROUP BY category
+     ORDER BY count DESC`,
+    [official]
   );
-  return rows.map((r) => ({ category: r.category, count: Number(r.count) }));
+  const countByCategory = Object.fromEntries(
+    rows.map((r) => [r.category, Number(r.count) || 0])
+  );
+  return official
+    .map((category) => ({ category, count: countByCategory[category] || 0 }))
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 }
 
 async function byFactory() {
@@ -289,7 +310,55 @@ async function takesPerMonth() {
   return { months: monthOrder, takes: allTakes, data };
 }
 
+async function byCategoryPerMonth() {
+  requireAuth();
+  const pool = getPool();
+  const official = [
+    'Orientation',
+    'Process Certification',
+    'Inspection Certification',
+    'New Employees Training',
+    'Taping Certification',
+    'Technician Basic Training',
+    'Measuring Certification',
+    "Leader's Training",
+    'Technician Specialized Training',
+  ];
+  const [rows] = await pool.query(
+    `SELECT YEAR(training_date) AS year, MONTH(training_date) AS month_num, category, COUNT(*) AS count
+     FROM trainings
+     WHERE is_archived = 0 AND category <> '' AND category IN (?)
+     GROUP BY year, month_num, category
+     ORDER BY year, month_num, category`,
+    [official]
+  );
+
+  const monthMap = {};
+  const monthOrder = [];
+
+  for (const row of rows) {
+    if (!row.year || !row.month_num || !row.category) continue;
+    const label = `${MONTH_NAMES_SHORT[row.month_num - 1]} ${row.year}`;
+    if (!(label in monthMap)) {
+      monthMap[label] = {};
+      monthOrder.push(label);
+    }
+    monthMap[label][row.category] = Number(row.count) || 0;
+  }
+
+  const categories = official.slice();
+  const data = {};
+  for (const month of monthOrder) {
+    data[month] = {};
+    for (const category of categories) {
+      data[month][category] = monthMap[month][category] || 0;
+    }
+  }
+
+  return { months: monthOrder, categories, data };
+}
+
 module.exports = {
   overview, byCategory, byFactory, expiring,
-  auditLogs, recordLogs, exportTrainings, takesPerMonth,
+  auditLogs, recordLogs, exportTrainings, takesPerMonth, byCategoryPerMonth,
 };

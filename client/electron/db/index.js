@@ -113,6 +113,7 @@ const handlers = {
   'reports.recordLogs': (p) => reports().recordLogs(p),
   'reports.exportTrainings': (p) => reports().exportTrainings(p),
   'reports.takesPerMonth': () => reports().takesPerMonth(),
+  'reports.byCategoryPerMonth': () => reports().byCategoryPerMonth(),
 
   // public / viewer
   'public.employees': (p) => publicApi().employees(p),

@@ -129,6 +129,7 @@ export const reportsApi = {
   recordLogs: (table, id) => request('reports.recordLogs', { table, id }),
   exportTrainings: (params) => request('reports.exportTrainings', params || {}),
   takesPerMonth: () => request('reports.takesPerMonth'),
+  byCategoryPerMonth: () => request('reports.byCategoryPerMonth'),
 };
 
 // ---- Public (no auth) -------------------------------------------------------

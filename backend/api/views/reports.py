@@ -63,13 +63,31 @@ def overview(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def by_category(request):
+    OFFICIAL_CATEGORIES = [
+        'Orientation',
+        'Process Certification',
+        'Inspection Certification',
+        'New Employees Training',
+        'Taping Certification',
+        'Technician Basic Training',
+        'Measuring Certification',
+        "Leader's Training",
+        'Technician Specialized Training',
+    ]
     rows = (
-        Training.objects.exclude(category='')
+        Training.objects.filter(is_archived=False, category__in=OFFICIAL_CATEGORIES)
         .values('category')
         .annotate(count=Count('id'))
         .order_by('-count')
     )
-    return Response(list(rows))
+    count_by_category = {
+        row['category']: int(row['count'] or 0)
+        for row in rows
+    }
+    return Response([
+        {'category': category, 'count': count_by_category.get(category, 0)}
+        for category in OFFICIAL_CATEGORIES
+    ])
 
 
 @api_view(['GET'])
@@ -310,6 +328,61 @@ def takes_per_month(request):
         'takes': all_takes,
         'data': {
             month: {str(t): month_map[month].get(t, 0) for t in all_takes}
+            for month in month_order
+        },
+    })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def by_category_per_month(request):
+    """Returns training counts grouped by month and category."""
+    MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+                   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    OFFICIAL_CATEGORIES = [
+        'Orientation',
+        'Process Certification',
+        'Inspection Certification',
+        'New Employees Training',
+        'Taping Certification',
+        'Technician Basic Training',
+        'Measuring Certification',
+        "Leader's Training",
+        'Technician Specialized Training',
+    ]
+
+    rows = (
+        Training.objects
+        .filter(is_archived=False, category__in=OFFICIAL_CATEGORIES)
+        .exclude(category='')
+        .annotate(
+            year=ExtractYear('training_date'),
+            month_num=ExtractMonth('training_date'),
+        )
+        .values('year', 'month_num', 'category')
+        .annotate(count=Count('id'))
+        .order_by('year', 'month_num', 'category')
+    )
+
+    from collections import defaultdict
+    month_map = defaultdict(dict)
+    month_order = []
+
+    for row in rows:
+        if not row['year'] or not row['month_num'] or not row['category']:
+            continue
+        label = MONTH_NAMES[row['month_num'] - 1] + ' ' + str(row['year'])
+        if label not in month_map:
+            month_order.append(label)
+        month_map[label][row['category']] = int(row['count'] or 0)
+
+    category_list = list(OFFICIAL_CATEGORIES)
+
+    return Response({
+        'months': month_order,
+        'categories': category_list,
+        'data': {
+            month: {category: month_map[month].get(category, 0) for category in category_list}
             for month in month_order
         },
     })
