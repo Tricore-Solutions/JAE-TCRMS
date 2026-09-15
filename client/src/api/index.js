@@ -82,6 +82,9 @@ export const employeesApi = {
   remove: (id) => request('employees.remove', { id }),
   archived: () => request('employees.archived'),
   restore: (id) => request('employees.restore', { id }),
+  deletePermanent: (id) => request('employees.deletePermanent', { id }),
+  bulkRestore: (ids) => request('employees.bulkRestore', { ids }),
+  bulkDelete: (ids) => request('employees.bulkDelete', { ids }),
   filters: () => request('employees.filters'),
 };
 

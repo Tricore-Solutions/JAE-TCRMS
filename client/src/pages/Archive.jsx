@@ -51,42 +51,58 @@ export default function Archive() {
   const [bulkRestoring, setBulkRestoring] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
-  // Employee restore
+  // Employee restore / delete
   const [selectedEmployee, setSelectedEmployee] = useState(null);
   const [restoreEmployeeConfirm, setRestoreEmployeeConfirm] = useState(null);
+  const [deleteEmployeeConfirm, setDeleteEmployeeConfirm] = useState(null);
   const [restoringEmployee, setRestoringEmployee] = useState(false);
+  const [deletingEmployee, setDeletingEmployee] = useState(false);
+  const [bulkRestoreEmployeesConfirm, setBulkRestoreEmployeesConfirm] = useState(false);
+  const [bulkDeleteEmployeesConfirm, setBulkDeleteEmployeesConfirm] = useState(false);
 
   const loadTrainings = useCallback(async () => {
-    setLoading(true);
     try {
       const res = await trainingsApi.archived();
       setRecords(res.data);
     } catch {
       toast('Failed to load archived training records.', 'error');
-    } finally {
-      setLoading(false);
     }
   }, [toast]);
 
   const loadEmployees = useCallback(async () => {
-    setLoading(true);
     try {
       const res = await employeesApi.archived();
       setEmployees(res.data || []);
     } catch (err) {
       toast(err?.response?.data?.error || err?.message || 'Failed to load archived employees.', 'error');
+    }
+  }, [toast]);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [trRes, empRes] = await Promise.all([
+        trainingsApi.archived(),
+        employeesApi.archived(),
+      ]);
+      setRecords(trRes.data);
+      setEmployees(empRes.data || []);
+    } catch (err) {
+      toast(err?.response?.data?.error || err?.message || 'Failed to load archive.', 'error');
     } finally {
       setLoading(false);
     }
   }, [toast]);
 
   useEffect(() => {
+    loadAll();
+  }, [loadAll]);
+
+  useEffect(() => {
     setCheckedIds(new Set());
     setSelected(null);
     setSelectedEmployee(null);
-    if (tab === 'trainings') loadTrainings();
-    else loadEmployees();
-  }, [tab, loadTrainings, loadEmployees]);
+  }, [tab]);
 
   const categories = [...new Set(records.map(r => r.category).filter(Boolean))].sort();
 
@@ -182,7 +198,7 @@ export default function Archive() {
     setSelectedEmployee(null);
     setEmployees(prev => prev.filter(e => e.id !== id));
     try {
-      await employeesApi.update(id, { status: 'active' });
+      await employeesApi.restore(id);
       toast('Employee restored to Active. Their training records stay in Archive until restored separately.', 'success');
     } catch (err) {
       toast(err?.response?.data?.error || err?.message || 'Failed to restore employee.', 'error');
@@ -192,32 +208,52 @@ export default function Archive() {
     }
   };
 
+  const handleDeleteEmployeePermanent = async (id) => {
+    if (deletingEmployee) return;
+    setDeletingEmployee(true);
+    setDeleteEmployeeConfirm(null);
+    setSelectedEmployee(null);
+    setEmployees(prev => prev.filter(e => e.id !== id));
+    try {
+      await employeesApi.deletePermanent(id);
+      toast('Employee permanently deleted.', 'success');
+      loadTrainings();
+    } catch (err) {
+      toast(err?.response?.data?.error || err?.message || 'Failed to delete employee.', 'error');
+      loadEmployees();
+    } finally {
+      setDeletingEmployee(false);
+    }
+  };
+
+  const visibleRows = tab === 'trainings' ? filteredRecords : filteredEmployees;
+
   const toggleCheck = (id) => setCheckedIds(prev => {
     const next = new Set(prev);
     next.has(id) ? next.delete(id) : next.add(id);
     return next;
   });
 
-  const allVisibleChecked = filteredRecords.length > 0 && filteredRecords.every(r => checkedIds.has(r.id));
-  const someChecked = filteredRecords.some(r => checkedIds.has(r.id));
+  const allVisibleChecked = visibleRows.length > 0 && visibleRows.every(r => checkedIds.has(r.id));
+  const someChecked = visibleRows.some(r => checkedIds.has(r.id));
 
   const toggleAll = () => {
     if (allVisibleChecked) {
       setCheckedIds(prev => {
         const next = new Set(prev);
-        filteredRecords.forEach(r => next.delete(r.id));
+        visibleRows.forEach(r => next.delete(r.id));
         return next;
       });
     } else {
       setCheckedIds(prev => {
         const next = new Set(prev);
-        filteredRecords.forEach(r => next.add(r.id));
+        visibleRows.forEach(r => next.add(r.id));
         return next;
       });
     }
   };
 
-  const checkedCount = [...checkedIds].filter(id => filteredRecords.some(r => r.id === id)).length;
+  const checkedCount = [...checkedIds].filter(id => visibleRows.some(r => r.id === id)).length;
 
   const handleBulkRestore = async () => {
     if (bulkRestoring) return;
@@ -250,6 +286,43 @@ export default function Archive() {
     } catch (err) {
       toast(err.response?.data?.error || 'Bulk delete failed.', 'error');
       loadTrainings();
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const handleBulkRestoreEmployees = async () => {
+    if (bulkRestoring) return;
+    setBulkRestoring(true);
+    setBulkRestoreEmployeesConfirm(false);
+    const ids = [...checkedIds];
+    setEmployees(prev => prev.filter(e => !checkedIds.has(e.id)));
+    setCheckedIds(new Set());
+    try {
+      const res = await employeesApi.bulkRestore(ids);
+      toast(`${res.data.count} employee(s) restored to Active.`, 'success');
+    } catch (err) {
+      toast(err.response?.data?.error || 'Bulk restore failed.', 'error');
+      loadEmployees();
+    } finally {
+      setBulkRestoring(false);
+    }
+  };
+
+  const handleBulkDeleteEmployees = async () => {
+    if (bulkDeleting) return;
+    setBulkDeleting(true);
+    setBulkDeleteEmployeesConfirm(false);
+    const ids = [...checkedIds];
+    setEmployees(prev => prev.filter(e => !checkedIds.has(e.id)));
+    setCheckedIds(new Set());
+    try {
+      const res = await employeesApi.bulkDelete(ids);
+      toast(`${res.data.count} employee(s) permanently deleted.`, 'success');
+      loadTrainings();
+    } catch (err) {
+      toast(err.response?.data?.error || 'Bulk delete failed.', 'error');
+      loadEmployees();
     } finally {
       setBulkDeleting(false);
     }
@@ -341,6 +414,31 @@ export default function Archive() {
   ];
 
   const employeeColumns = [
+    ...(isAdmin ? [{
+      key: '__check__',
+      sortable: false,
+      label: (
+        <input
+          type="checkbox"
+          checked={allVisibleChecked}
+          ref={el => { if (el) el.indeterminate = someChecked && !allVisibleChecked; }}
+          onChange={toggleAll}
+          onClick={e => e.stopPropagation()}
+          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+          title={allVisibleChecked ? 'Deselect all' : 'Select all'}
+        />
+      ),
+      className: 'w-10',
+      render: (_, row) => (
+        <input
+          type="checkbox"
+          checked={checkedIds.has(row.id)}
+          onChange={() => toggleCheck(row.id)}
+          onClick={e => e.stopPropagation()}
+          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+        />
+      ),
+    }] : []),
     { key: 'employee_id', label: 'Employee ID', render: v => <span className="font-mono text-xs text-[#1D72B8]">{v}</span> },
     { key: 'full_name', label: 'Full Name', render: v => <span className="font-medium text-gray-900 text-sm">{v}</span> },
     { key: 'employment_status', label: 'Employment Status', render: v => v || '—' },
@@ -372,6 +470,15 @@ export default function Archive() {
               className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-green-600 hover:bg-green-50 rounded-lg transition-colors disabled:opacity-50"
             >
               Restore
+            </button>
+          )}
+          {isAdmin && (
+            <button
+              onClick={e => { e.stopPropagation(); setDeleteEmployeeConfirm(row); }}
+              disabled={deletingEmployee}
+              className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors disabled:opacity-50"
+            >
+              Delete
             </button>
           )}
         </div>
@@ -427,8 +534,10 @@ export default function Archive() {
               }`}
             >
               {t.label}
-              {!loading && tab === t.id && (
-                <span className="ml-1.5 opacity-80">({t.count})</span>
+              {!loading && (
+                <span className={`ml-1.5 ${tab === t.id ? 'text-white/80' : 'text-gray-500'}`}>
+                  ({t.count})
+                </span>
               )}
             </button>
           ))}
@@ -523,7 +632,7 @@ export default function Archive() {
             />
           </>
         ) : (
-          <>
+          <div className="space-y-3">
             <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
               <input
@@ -537,6 +646,24 @@ export default function Archive() {
               />
             </div>
 
+            {isAdmin && checkedCount > 0 && (
+              <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
+                <CheckSquare size={16} className="text-blue-600 shrink-0" />
+                <span className="text-sm text-blue-800 font-medium">{checkedCount} employee{checkedCount !== 1 ? 's' : ''} selected</span>
+                <div className="ml-auto flex gap-2">
+                  <button onClick={() => setBulkRestoreEmployeesConfirm(true)} disabled={bulkRestoring || bulkDeleting} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+                    <ArchiveRestore size={13} /> Restore Selected
+                  </button>
+                  <button onClick={() => setBulkDeleteEmployeesConfirm(true)} disabled={bulkRestoring || bulkDeleting} className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+                    <Trash2 size={13} /> Delete Selected
+                  </button>
+                  <button onClick={() => setCheckedIds(new Set())} className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-900 bg-white hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors">
+                    Clear
+                  </button>
+                </div>
+              </div>
+            )}
+
             <DataTable
               columns={employeeColumns}
               data={filteredEmployees}
@@ -544,7 +671,7 @@ export default function Archive() {
               emptyMessage="No archived employees found."
               onRowClick={row => setSelectedEmployee(row)}
             />
-          </>
+          </div>
         )}
       </div>
 
@@ -587,7 +714,13 @@ export default function Archive() {
               ))}
             </div>
             {isAdmin && (
-              <div className="pt-4 border-t border-gray-100 flex justify-end">
+              <div className="pt-4 border-t border-gray-100 flex justify-end gap-3">
+                <button
+                  onClick={() => { setSelectedEmployee(null); setDeleteEmployeeConfirm(selectedEmployee); }}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors"
+                >
+                  <Trash2 className="h-4 w-4" /> Delete Permanently
+                </button>
                 <button
                   onClick={() => { setSelectedEmployee(null); setRestoreEmployeeConfirm(selectedEmployee); }}
                   className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors"
@@ -665,6 +798,50 @@ export default function Archive() {
         <div className="flex justify-end gap-3 mt-6">
           <button onClick={() => setBulkDeleteConfirm(false)} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Cancel</button>
           <button onClick={handleBulkDelete} disabled={bulkDeleting} className="inline-flex items-center gap-2 px-4 py-2 text-sm text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+            <Trash2 className="h-4 w-4" /> {bulkDeleting ? 'Deleting…' : `Delete ${checkedCount} Permanently`}
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={!!deleteEmployeeConfirm} onClose={() => setDeleteEmployeeConfirm(null)} title="Permanently Delete Employee" size="sm">
+        <p className="text-gray-700 text-sm">
+          Are you sure you want to <span className="text-red-600 font-semibold">permanently delete</span>{' '}
+          <span className="text-gray-900 font-medium">{deleteEmployeeConfirm?.full_name}</span>
+          {deleteEmployeeConfirm?.employee_id ? ` (${deleteEmployeeConfirm.employee_id})` : ''}?
+          <br />
+          <span className="text-red-500 text-xs mt-1 block">Their training records will also be deleted. This cannot be undone.</span>
+        </p>
+        <div className="flex justify-end gap-3 mt-6">
+          <button onClick={() => setDeleteEmployeeConfirm(null)} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Cancel</button>
+          <button onClick={() => handleDeleteEmployeePermanent(deleteEmployeeConfirm.id)} disabled={deletingEmployee} className="inline-flex items-center gap-2 px-4 py-2 text-sm text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+            <Trash2 className="h-4 w-4" /> {deletingEmployee ? 'Deleting…' : 'Delete Permanently'}
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={bulkRestoreEmployeesConfirm} onClose={() => setBulkRestoreEmployeesConfirm(false)} title="Restore Selected Employees" size="sm">
+        <p className="text-gray-700 text-sm">
+          Restore <span className="font-semibold text-gray-900">{checkedCount} selected employee{checkedCount !== 1 ? 's' : ''}</span> to Active?
+          {' '}Their training records remain in Archive until restored separately.
+        </p>
+        <div className="flex justify-end gap-3 mt-6">
+          <button onClick={() => setBulkRestoreEmployeesConfirm(false)} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Cancel</button>
+          <button onClick={handleBulkRestoreEmployees} disabled={bulkRestoring} className="inline-flex items-center gap-2 px-4 py-2 text-sm text-white bg-green-600 hover:bg-green-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
+            <ArchiveRestore className="h-4 w-4" /> {bulkRestoring ? 'Restoring…' : `Restore ${checkedCount}`}
+          </button>
+        </div>
+      </Modal>
+
+      <Modal open={bulkDeleteEmployeesConfirm} onClose={() => setBulkDeleteEmployeesConfirm(false)} title="Permanently Delete Selected Employees" size="sm">
+        <p className="text-gray-700 text-sm">
+          Are you sure you want to <span className="text-red-600 font-semibold">permanently delete</span>{' '}
+          <span className="font-semibold text-gray-900">{checkedCount} selected employee{checkedCount !== 1 ? 's' : ''}</span>?
+          <br />
+          <span className="text-red-500 text-xs mt-1 block">Their training records will also be deleted. This cannot be undone.</span>
+        </p>
+        <div className="flex justify-end gap-3 mt-6">
+          <button onClick={() => setBulkDeleteEmployeesConfirm(false)} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Cancel</button>
+          <button onClick={handleBulkDeleteEmployees} disabled={bulkDeleting} className="inline-flex items-center gap-2 px-4 py-2 text-sm text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed">
             <Trash2 className="h-4 w-4" /> {bulkDeleting ? 'Deleting…' : `Delete ${checkedCount} Permanently`}
           </button>
         </div>

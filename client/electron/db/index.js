@@ -79,6 +79,9 @@ const handlers = {
   'employees.remove': (p) => employeesMod().remove(p),
   'employees.archived': () => employeesMod().archived(),
   'employees.restore': (p) => employeesMod().restore(p),
+  'employees.deletePermanent': (p) => employeesMod().deletePermanent(p),
+  'employees.bulkRestore': (p) => employeesMod().bulkRestore(p),
+  'employees.bulkDelete': (p) => employeesMod().bulkDelete(p),
 
   // trainings
   'trainings.list': (p) => trainings().list(p),

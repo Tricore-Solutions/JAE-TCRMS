@@ -310,6 +310,110 @@ async function restore({ id } = {}) {
   return { message: 'Employee restored' };
 }
 
+function normalizeIds(ids) {
+  const list = (Array.isArray(ids) ? ids : [])
+    .map((id) => parseInt(id, 10))
+    .filter((id) => Number.isFinite(id) && id > 0);
+  if (!list.length) throw apiError('No IDs provided', 400);
+  return [...new Set(list)];
+}
+
+async function deletePermanent({ id } = {}) {
+  const user = requireRole('admin');
+  const pool = getPool();
+  const employee = await getById(id);
+  if (!employee) throw apiError('Employee not found', 404);
+  if (employee.status !== 'archived') {
+    throw apiError('Only archived employees can be permanently deleted', 400);
+  }
+
+  const conn = await pool.getConnection();
+  let trainingsDeleted = 0;
+  try {
+    await conn.beginTransaction();
+    const [trRes] = await conn.query('DELETE FROM trainings WHERE employee_id = ?', [id]);
+    trainingsDeleted = trRes.affectedRows || 0;
+    const [empRes] = await conn.query(
+      "DELETE FROM employees WHERE id = ? AND status = 'archived'",
+      [id],
+    );
+    if (!(empRes.affectedRows > 0)) {
+      throw apiError('Employee could not be deleted', 400);
+    }
+    await conn.commit();
+  } catch (err) {
+    try { await conn.rollback(); } catch (_) {}
+    throw err;
+  } finally {
+    conn.release();
+  }
+
+  await logAudit(
+    user,
+    'DELETE',
+    'employees',
+    id,
+    `Permanently deleted employee: ${employee.full_name} (${employee.employee_id}); ${trainingsDeleted} training record(s) removed`,
+  );
+  return { message: 'Employee permanently deleted', trainings_deleted: trainingsDeleted };
+}
+
+async function bulkRestore({ ids } = {}) {
+  const user = requireRole('admin');
+  const pool = getPool();
+  const list_ = normalizeIds(ids);
+  const [res] = await pool.query(
+    "UPDATE employees SET status = 'active', updated_at = NOW(6) WHERE id IN (?) AND status IN ('archived', 'inactive')",
+    [list_],
+  );
+  const count = res.affectedRows || 0;
+  await logAudit(user, 'UPDATE', 'employees', null, `Bulk restored ${count} employee(s)`);
+  return { message: `${count} employee(s) restored`, count };
+}
+
+async function bulkDelete({ ids } = {}) {
+  const user = requireRole('admin');
+  const pool = getPool();
+  const list_ = normalizeIds(ids);
+
+  const conn = await pool.getConnection();
+  let count = 0;
+  let trainingsDeleted = 0;
+  try {
+    await conn.beginTransaction();
+    const [archived] = await conn.query(
+      "SELECT id FROM employees WHERE id IN (?) AND status = 'archived'",
+      [list_],
+    );
+    const archivedIds = archived.map((r) => r.id);
+    if (archivedIds.length) {
+      const [trRes] = await conn.query('DELETE FROM trainings WHERE employee_id IN (?)', [archivedIds]);
+      trainingsDeleted = trRes.affectedRows || 0;
+      const [empRes] = await conn.query(
+        "DELETE FROM employees WHERE id IN (?) AND status = 'archived'",
+        [archivedIds],
+      );
+      count = empRes.affectedRows || 0;
+    }
+    await conn.commit();
+  } catch (err) {
+    try { await conn.rollback(); } catch (_) {}
+    throw err;
+  } finally {
+    conn.release();
+  }
+
+  await logAudit(
+    user,
+    'DELETE',
+    'employees',
+    null,
+    `Bulk permanently deleted ${count} employee(s); ${trainingsDeleted} training record(s) removed`,
+  );
+  return { message: `${count} employee(s) permanently deleted`, count, trainings_deleted: trainingsDeleted };
+}
+
 module.exports = {
-  list, filters, get, create, update, remove, archived, restore, serialize, getById,
+  list, filters, get, create, update, remove, archived, restore,
+  deletePermanent, bulkRestore, bulkDelete, serialize, getById,
 };
