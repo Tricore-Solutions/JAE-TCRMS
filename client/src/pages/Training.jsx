@@ -77,9 +77,10 @@ function certRecertLabel(value) {
 
 function buildFilterParams({ search, searchMode, filterFactory, filterLine, filterCategory, filterStatus, filterCertRecert, filterPassFail, filterTake, filterDateFrom, filterDateTo, filterExpiryFrom, filterExpiryTo }) {
   const params = {};
-  if (search) {
-    if (searchMode === 'training') params.title = search;
-    else params.search = search;
+  const term = (search || '').trim();
+  if (term) {
+    if (searchMode === 'training') params.title = term;
+    else params.search = term;
   }
   if (filterFactory) params.factory = filterFactory;
   if (filterLine) params.line = filterLine;
@@ -330,7 +331,7 @@ export default function Training() {
       const res = await trainingsApi.importExcel(formData);
       setImportResult(res.data);
       toast(
-        `Import complete: ${res.data.trainings_created} training(s) added, ${res.data.trainings_updated ?? 0} updated, ${res.data.employees_created} employee(s) added.`,
+        `Import complete: ${res.data.trainings_created} training(s) added, ${res.data.employees_created} employee(s) added.`,
         'success',
       );
       load();
@@ -594,6 +595,9 @@ export default function Training() {
               placeholder={searchMode === 'employee' ? 'Search employee name or ID...' : 'Search training title...'}
               value={search}
               onChange={e => setSearch(e.target.value)}
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
               className="w-full bg-white border border-gray-200 rounded-r-lg pl-9 pr-4 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
             />
           </div>
@@ -961,9 +965,6 @@ export default function Training() {
                 { label: 'Employees added', value: importResult.employees_created },
                 { label: 'Employees updated', value: importResult.employees_updated },
                 { label: 'Training records added', value: importResult.trainings_created },
-                { label: 'Training records updated', value: importResult.trainings_updated ?? 0 },
-                { label: 'Training records unchanged', value: importResult.trainings_unchanged ?? 0 },
-                { label: 'Duplicate rows skipped', value: importResult.duplicates_skipped },
                 { label: 'Row errors', value: importResult.error_count },
               ].map(({ label, value }) => (
                 <div key={label} className="flex justify-between gap-4 border-b border-gray-100 pb-2">

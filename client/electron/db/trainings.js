@@ -81,9 +81,15 @@ async function list(params = {}) {
   if (params.expiry_from) { where.push('t.expiration_date IS NOT NULL AND t.expiration_date >= ?'); vals.push(params.expiry_from); }
   if (params.expiry_to) { where.push('t.expiration_date IS NOT NULL AND t.expiration_date <= ?'); vals.push(params.expiry_to); }
   if (params.search) {
-    where.push('(e.full_name LIKE ? OR e.employee_id LIKE ? OR t.title LIKE ? OR e.line LIKE ?)');
-    const like = `%${params.search}%`;
-    vals.push(like, like, like, like);
+    const term = String(params.search).trim();
+    if (term) {
+      where.push(`(
+        e.full_name LIKE ? OR e.last_name LIKE ? OR e.first_name LIKE ?
+        OR e.employee_id LIKE ? OR t.title LIKE ? OR e.line LIKE ?
+      )`);
+      const like = `%${term}%`;
+      vals.push(like, like, like, like, like, like);
+    }
   }
 
   const current = today();

@@ -61,8 +61,12 @@ async function list(params = {}) {
   }
 
   if (params.search) {
-    where.push('(full_name LIKE ? OR employee_id LIKE ?)');
-    vals.push(`%${params.search}%`, `%${params.search}%`);
+    const term = String(params.search).trim();
+    if (term) {
+      where.push('(full_name LIKE ? OR last_name LIKE ? OR first_name LIKE ? OR employee_id LIKE ?)');
+      const like = `%${term}%`;
+      vals.push(like, like, like, like);
+    }
   }
   let sql = 'SELECT * FROM employees';
   if (where.length) sql += ' WHERE ' + where.join(' AND ');

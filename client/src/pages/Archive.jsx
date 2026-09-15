@@ -443,6 +443,9 @@ export default function Archive() {
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   placeholder="Search by employee, title, trainer..."
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
                   className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -527,6 +530,9 @@ export default function Archive() {
                 value={empSearch}
                 onChange={e => setEmpSearch(e.target.value)}
                 placeholder="Search by name or employee ID..."
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 className="w-full pl-9 pr-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>

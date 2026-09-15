@@ -497,6 +497,9 @@ export default function ViewerDashboard() {
                   placeholder={searchMode === 'employee' ? 'Search employee name or ID...' : 'Search training title...'}
                   value={search}
                   onChange={e => setSearch(e.target.value)}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
                   className="w-full bg-white border border-gray-200 rounded-r-lg pl-9 pr-4 py-2 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
                 />
               </div>

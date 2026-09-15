@@ -5,7 +5,6 @@ const { getPool } = require('./pool');
 const { logAudit } = require('./audit');
 const { requireRole } = require('./auth');
 const { apiError, calcExpiration, normalizeCertRecert } = require('./helpers');
-const { archivePriorCertificationsKeepNewest } = require('./trainings');
 
 const HEADER_ALIASES = {
   'id no.': 'employee_id',
@@ -152,43 +151,6 @@ function parsePassFail(value) {
   return 'Passed';
 }
 
-function trainingIdentityKey(employeeId, title, trainingDate, take) {
-  return `${employeeId}|${title}|${trainingDate}|${take}`;
-}
-
-const TRAINING_UPDATE_FIELDS = [
-  'category', 'trainer', 'validity_months', 'validity_days', 'expiration_date',
-  'process_classification', 'remarks', 'cert_recert', 'pass_fail',
-];
-
-function normalizeTrainingField(field, value) {
-  if (field === 'expiration_date') {
-    return value ? String(value).slice(0, 10) : null;
-  }
-  if (field === 'validity_months') {
-    return value == null || value === '' ? null : Number(value);
-  }
-  if (field === 'validity_days') {
-    return value == null || value === '' ? null : Number(value);
-  }
-  if (field === 'remarks') {
-    return value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
-  }
-  if (field === 'cert_recert') {
-    return parseCertRecert(value);
-  }
-  if (field === 'pass_fail') {
-    return parsePassFail(value);
-  }
-  return value == null ? '' : String(value).trim();
-}
-
-function trainingPayloadChanged(existing, payload) {
-  return TRAINING_UPDATE_FIELDS.some(
-    (field) => normalizeTrainingField(field, existing[field]) !== normalizeTrainingField(field, payload[field]),
-  );
-}
-
 function buildTrainingPayload(item, employeeDbId, user) {
   const title = item.title;
   const trainingDate = parseExcelDate(item.training_date);
@@ -314,11 +276,8 @@ async function importTrainingRecords(bytes, user) {
 
   const conn = await pool.getConnection();
   let createdCount = 0;
-  let updatedCount = 0;
-  let unchangedCount = 0;
   let toCreateCount = 0;
   let toUpdateCount = 0;
-  let skippedDuplicates = 0;
 
   try {
     await conn.beginTransaction();
@@ -385,30 +344,8 @@ async function importTrainingRecords(bytes, user) {
       for (const e of empRows) employees.set(e.employee_id, e);
     }
 
-    // Build existing training lookup (non-archived) keyed by identity fields.
-    const empIds = [...employees.values()].map((e) => e.id);
-    const existingByKey = new Map();
-    if (empIds.length) {
-      const [tRows] = await conn.query(
-        `SELECT id, employee_id, title, training_date, take, category, trainer, validity_months,
-          validity_days, expiration_date, process_classification, remarks, cert_recert, pass_fail
-         FROM trainings WHERE is_archived = 0 AND employee_id IN (?)`,
-        [empIds],
-      );
-      for (const t of tRows) {
-        const key = trainingIdentityKey(
-          t.employee_id,
-          t.title,
-          String(t.training_date).slice(0, 10),
-          t.take,
-        );
-        if (!existingByKey.has(key)) existingByKey.set(key, t);
-      }
-    }
-
+    // Insert every valid Excel row as a new training record (no dedupe / update).
     const trainingsToCreate = [];
-    const trainingsToUpdate = [];
-    const seenInFile = new Set();
 
     for (const item of rows) {
       const empCode = item.employee_id;
@@ -427,55 +364,8 @@ async function importTrainingRecords(bytes, user) {
         errors.push({ row: item.row, error: 'Invalid or missing TRAINING DATE' });
         continue;
       }
-      const take = parseTake(item.take);
-      const key = trainingIdentityKey(employee.id, title, trainingDate, take);
 
-      if (seenInFile.has(key)) {
-        skippedDuplicates += 1;
-        continue;
-      }
-      seenInFile.add(key);
-
-      const payload = buildTrainingPayload({ ...item, title }, employee.id, user);
-      const existingTraining = existingByKey.get(key);
-      if (existingTraining) {
-        if (trainingPayloadChanged(existingTraining, payload)) {
-          trainingsToUpdate.push({
-            id: existingTraining.id,
-            category: payload.category,
-            trainer: payload.trainer,
-            validity_months: payload.validity_months,
-            validity_days: payload.validity_days,
-            expiration_date: payload.expiration_date,
-            process_classification: payload.process_classification,
-            remarks: payload.remarks,
-            cert_recert: payload.cert_recert,
-            pass_fail: payload.pass_fail,
-          });
-        } else {
-          unchangedCount += 1;
-        }
-        continue;
-      }
-
-      trainingsToCreate.push(payload);
-    }
-
-    for (const upd of trainingsToUpdate) {
-      await conn.query(
-        `UPDATE trainings SET
-          category = ?, trainer = ?, validity_months = ?, validity_days = ?,
-          expiration_date = ?, process_classification = ?, remarks = ?,
-          cert_recert = ?, pass_fail = ?,
-          updated_at = NOW(6)
-         WHERE id = ?`,
-        [
-          upd.category, upd.trainer, upd.validity_months, upd.validity_days,
-          upd.expiration_date, upd.process_classification, upd.remarks,
-          upd.cert_recert, upd.pass_fail, upd.id,
-        ],
-      );
-      updatedCount += 1;
+      trainingsToCreate.push(buildTrainingPayload({ ...item, title }, employee.id, user));
     }
 
     if (trainingsToCreate.length) {
@@ -500,15 +390,6 @@ async function importTrainingRecords(bytes, user) {
         );
         createdCount += batch.length;
       }
-
-      const seenCertPairs = new Set();
-      for (const t of trainingsToCreate) {
-        if (t.pass_fail !== 'Passed') continue;
-        const pairKey = `${t.employee_id}\0${(t.title || '').trim().toLowerCase()}`;
-        if (seenCertPairs.has(pairKey)) continue;
-        seenCertPairs.add(pairKey);
-        await archivePriorCertificationsKeepNewest(conn, t.employee_id, t.title);
-      }
     }
 
     await conn.commit();
@@ -521,9 +402,9 @@ async function importTrainingRecords(bytes, user) {
 
   await logAudit(
     user, 'IMPORT', 'trainings', null,
-    `Imported trainings: ${createdCount} created, ${updatedCount} updated, ${unchangedCount} unchanged, ` +
+    `Imported trainings: ${createdCount} created, ` +
     `${toCreateCount} employees added, ${toUpdateCount} employees updated, ` +
-    `${skippedDuplicates} duplicate rows skipped, ${errors.length} row errors`,
+    `${errors.length} row errors`,
   );
 
   return {
@@ -531,9 +412,9 @@ async function importTrainingRecords(bytes, user) {
     employees_created: toCreateCount,
     employees_updated: toUpdateCount,
     trainings_created: createdCount,
-    trainings_updated: updatedCount,
-    trainings_unchanged: unchangedCount,
-    duplicates_skipped: skippedDuplicates,
+    trainings_updated: 0,
+    trainings_unchanged: 0,
+    duplicates_skipped: 0,
     errors: errors.slice(0, 50),
     error_count: errors.length,
   };
@@ -558,7 +439,5 @@ module.exports = {
   parseValidityMonths,
   parseCertRecert,
   parsePassFail,
-  trainingIdentityKey,
   buildTrainingPayload,
-  trainingPayloadChanged,
 };

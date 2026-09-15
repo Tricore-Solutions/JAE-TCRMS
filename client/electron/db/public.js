@@ -16,8 +16,12 @@ async function employees(params = {}) {
   if (params.team) { where.push('e.team = ?'); whereVals.push(params.team); }
   if (params.employment_status) { where.push('e.employment_status = ?'); whereVals.push(params.employment_status); }
   if (params.search) {
-    where.push('(e.full_name LIKE ? OR e.employee_id LIKE ?)');
-    whereVals.push(`%${params.search}%`, `%${params.search}%`);
+    const term = String(params.search).trim();
+    if (term) {
+      where.push('(e.full_name LIKE ? OR e.last_name LIKE ? OR e.first_name LIKE ? OR e.employee_id LIKE ?)');
+      const like = `%${term}%`;
+      whereVals.push(like, like, like, like);
+    }
   }
 
   if (params.training_title) {

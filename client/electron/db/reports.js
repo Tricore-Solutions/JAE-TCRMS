@@ -232,9 +232,12 @@ async function exportTrainings(params = {}) {
   if (params.expiry_to) { where.push('t.expiration_date IS NOT NULL AND t.expiration_date <= ?'); vals.push(params.expiry_to); }
   if (params.status) { where.push('e.status = ?'); vals.push(params.status); }
   if (params.search) {
-    where.push('(e.full_name LIKE ? OR e.employee_id LIKE ? OR t.title LIKE ?)');
-    const like = `%${params.search}%`;
-    vals.push(like, like, like);
+    const term = String(params.search).trim();
+    if (term) {
+      where.push('(e.full_name LIKE ? OR e.last_name LIKE ? OR e.first_name LIKE ? OR e.employee_id LIKE ? OR t.title LIKE ?)');
+      const like = `%${term}%`;
+      vals.push(like, like, like, like, like);
+    }
   }
 
   const current = today();
