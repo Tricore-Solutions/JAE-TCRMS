@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, Search, Sheet } from 'lucide-react';
+import { Plus, Search, Sheet, CheckSquare, Archive } from 'lucide-react';
 import Layout from '../components/Layout';
 import DataTable from '../components/DataTable';
 import Modal from '../components/Modal';
@@ -53,6 +53,10 @@ export default function Employees() {
   const [recordLogs, setRecordLogs] = useState([]);
   const [logsLoading, setLogsLoading] = useState(false);
 
+  const [checkedIds, setCheckedIds] = useState(new Set());
+  const [bulkArchiveConfirm, setBulkArchiveConfirm] = useState(false);
+  const [bulkArchiving, setBulkArchiving] = useState(false);
+
   const load = useCallback(async () => {
     if (isInitialLoad.current) setLoading(true);
     else setRefreshing(true);
@@ -68,6 +72,7 @@ export default function Employees() {
       ]);
       setEmployees(empRes.data);
       setFilters(filRes.data);
+      setCheckedIds(new Set());
     } catch {
       toast('Failed to load employees.', 'error');
     } finally {
@@ -192,7 +197,82 @@ export default function Employees() {
     }
   };
 
+  const toggleCheck = (id) => setCheckedIds(prev => {
+    const next = new Set(prev);
+    next.has(id) ? next.delete(id) : next.add(id);
+    return next;
+  });
+
+  const allChecked = employees.length > 0 && employees.every(e => checkedIds.has(e.id));
+  const someChecked = employees.some(e => checkedIds.has(e.id));
+  const checkedCount = [...checkedIds].filter(id => employees.some(e => e.id === id)).length;
+
+  const toggleAll = () => {
+    if (allChecked) {
+      setCheckedIds(prev => {
+        const next = new Set(prev);
+        employees.forEach(e => next.delete(e.id));
+        return next;
+      });
+    } else {
+      setCheckedIds(prev => {
+        const next = new Set(prev);
+        employees.forEach(e => next.add(e.id));
+        return next;
+      });
+    }
+  };
+
+  const handleBulkArchive = async () => {
+    if (bulkArchiving) return;
+    setBulkArchiving(true);
+    setBulkArchiveConfirm(false);
+    const ids = [...checkedIds];
+    setEmployees(prev => prev.filter(e => !checkedIds.has(e.id)));
+    setCheckedIds(new Set());
+    try {
+      const res = await employeesApi.bulkArchive(ids);
+      const trainingsCount = res.data?.trainings_archived ?? 0;
+      toast(
+        trainingsCount > 0
+          ? `${res.data.count} employee(s) archived. ${trainingsCount} training record(s) moved to Archive.`
+          : `${res.data.count} employee(s) archived.`,
+        'success',
+      );
+    } catch (err) {
+      toast(err.response?.data?.error || 'Bulk archive failed.', 'error');
+      load();
+    } finally {
+      setBulkArchiving(false);
+    }
+  };
+
   const columns = [
+    ...(isAdmin ? [{
+      key: '__check__',
+      sortable: false,
+      className: 'w-10',
+      label: (
+        <input
+          type="checkbox"
+          checked={allChecked}
+          ref={el => { if (el) el.indeterminate = someChecked && !allChecked; }}
+          onChange={toggleAll}
+          onClick={e => e.stopPropagation()}
+          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+          title={allChecked ? 'Deselect all' : 'Select all'}
+        />
+      ),
+      render: (_, row) => (
+        <input
+          type="checkbox"
+          checked={checkedIds.has(row.id)}
+          onChange={() => toggleCheck(row.id)}
+          onClick={e => e.stopPropagation()}
+          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+        />
+      ),
+    }] : []),
     { key: 'employee_id', label: 'Employee ID', render: v => <span className="font-mono text-xs text-[#1D72B8]">{v}</span> },
     { key: 'full_name', label: 'Full Name', render: v => (
       <span className="font-medium text-gray-900 text-sm">{v}</span>
@@ -291,6 +371,29 @@ export default function Employees() {
           </select>
         </div>
       </div>
+
+      {isAdmin && checkedCount > 0 && (
+        <div className="flex items-center gap-3 px-4 py-2.5 mb-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <CheckSquare size={16} className="text-blue-600 shrink-0" />
+          <span className="text-sm text-blue-800 font-medium">{checkedCount} employee{checkedCount !== 1 ? 's' : ''} selected</span>
+          <div className="ml-auto flex gap-2">
+            <button
+              onClick={() => setBulkArchiveConfirm(true)}
+              disabled={bulkArchiving}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              <Archive size={13} />
+              Archive Selected
+            </button>
+            <button
+              onClick={() => setCheckedIds(new Set())}
+              className="px-3 py-1.5 text-xs text-gray-600 hover:text-gray-900 bg-white hover:bg-gray-100 border border-gray-200 rounded-lg transition-colors"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
 
       <DataTable
         columns={columns}
@@ -504,6 +607,30 @@ export default function Employees() {
         <div className="flex justify-end gap-3 mt-6">
           <button onClick={() => setArchiveConfirm(null)} className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors">Cancel</button>
           <button onClick={() => handleArchive(archiveConfirm)} className="px-4 py-2 text-sm text-white bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors">Archive</button>
+        </div>
+      </Modal>
+
+      {/* Bulk Archive Confirm */}
+      <Modal open={bulkArchiveConfirm} onClose={() => setBulkArchiveConfirm(false)} title="Archive Selected Employees" size="sm">
+        <p className="text-gray-700 text-sm">
+          Archive <span className="font-semibold text-gray-900">{checkedCount} selected employee{checkedCount !== 1 ? 's' : ''}</span>?
+          {' '}They will move to Archive, and all of their training records will be archived automatically.
+        </p>
+        <div className="flex justify-end gap-3 mt-6">
+          <button
+            onClick={() => setBulkArchiveConfirm(false)}
+            className="px-4 py-2 text-sm text-gray-500 hover:text-gray-900 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+          >
+            Cancel
+          </button>
+          <button
+            onClick={handleBulkArchive}
+            disabled={bulkArchiving}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm text-white bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            <Archive className="h-4 w-4" />
+            {bulkArchiving ? 'Archiving…' : `Archive ${checkedCount}`}
+          </button>
         </div>
       </Modal>
     </Layout>

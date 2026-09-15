@@ -80,6 +80,7 @@ const handlers = {
   'employees.archived': () => employeesMod().archived(),
   'employees.restore': (p) => employeesMod().restore(p),
   'employees.deletePermanent': (p) => employeesMod().deletePermanent(p),
+  'employees.bulkArchive': (p) => employeesMod().bulkArchive(p),
   'employees.bulkRestore': (p) => employeesMod().bulkRestore(p),
   'employees.bulkDelete': (p) => employeesMod().bulkDelete(p),
 

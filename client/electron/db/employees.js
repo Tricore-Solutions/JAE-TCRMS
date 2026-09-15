@@ -257,36 +257,73 @@ async function remove({ id } = {}) {
   };
 }
 
+async function bulkArchive({ ids } = {}) {
+  const user = requireRole('admin');
+  const pool = getPool();
+  const list_ = normalizeIds(ids);
+
+  const conn = await pool.getConnection();
+  let count = 0;
+  let trainingsArchived = 0;
+  let archivedEmployees = [];
+  try {
+    await conn.beginTransaction();
+    const [existing] = await conn.query(
+      "SELECT id, employee_id, full_name FROM employees WHERE id IN (?) AND status <> 'archived'",
+      [list_],
+    );
+    archivedEmployees = existing;
+    const archiveIds = existing.map((r) => r.id);
+    if (archiveIds.length) {
+      const [empRes] = await conn.query(
+        "UPDATE employees SET status = 'archived', updated_at = NOW(6) WHERE id IN (?)",
+        [archiveIds],
+      );
+      count = empRes.affectedRows || 0;
+      const [trRes] = await conn.query(
+        `UPDATE trainings
+         SET is_archived = 1, archived_at = NOW(6), updated_at = NOW(6)
+         WHERE employee_id IN (?) AND is_archived = 0`,
+        [archiveIds],
+      );
+      trainingsArchived = trRes.affectedRows || 0;
+    }
+    await conn.commit();
+  } catch (err) {
+    try { await conn.rollback(); } catch (_) {}
+    throw err;
+  } finally {
+    conn.release();
+  }
+
+  for (const emp of archivedEmployees) {
+    await logAudit(
+      user,
+      'DELETE',
+      'employees',
+      emp.id,
+      `Archived employee: ${emp.full_name} (bulk archive)`,
+    );
+  }
+  if (count) {
+    await logAudit(
+      user,
+      'DELETE',
+      'employees',
+      null,
+      `Bulk archived ${count} employee(s) (${trainingsArchived} training record(s) archived)`,
+    );
+  }
+  return {
+    message: `${count} employee(s) archived`,
+    count,
+    trainings_archived: trainingsArchived,
+  };
+}
+
 async function archived() {
   requireAuth();
   const pool = getPool();
-
-  // Undo the earlier catch-up that marked inactive people as archived just
-  // because their trainings were archived. Keep only employees archived via
-  // the Archive Employee action (audit log: "Archived employee...").
-  await pool.query(
-    `UPDATE employees e
-     SET e.status = 'inactive', e.updated_at = NOW(6)
-     WHERE e.status = 'archived'
-       AND NOT EXISTS (
-         SELECT 1 FROM audit_logs a
-         WHERE a.table_name = 'employees'
-           AND a.record_id = e.id
-           AND a.details LIKE 'Archived employee%'
-       )`,
-  );
-  await pool.query(
-    `UPDATE employees e
-     SET e.status = 'archived', e.updated_at = NOW(6)
-     WHERE e.status = 'inactive'
-       AND EXISTS (
-         SELECT 1 FROM audit_logs a
-         WHERE a.table_name = 'employees'
-           AND a.record_id = e.id
-           AND a.details LIKE 'Archived employee%'
-       )`,
-  );
-
   const [rows] = await pool.query(
     "SELECT * FROM employees WHERE status = 'archived' ORDER BY full_name",
   );
@@ -415,5 +452,5 @@ async function bulkDelete({ ids } = {}) {
 
 module.exports = {
   list, filters, get, create, update, remove, archived, restore,
-  deletePermanent, bulkRestore, bulkDelete, serialize, getById,
+  deletePermanent, bulkArchive, bulkRestore, bulkDelete, serialize, getById,
 };
