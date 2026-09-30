@@ -1,11 +1,7 @@
-# JAE TRMS v2.3.0
+# JAE TRMS v2.3.1
 
 ---
 
-### Features
-- **Import all training rows** — Importing Training Records now imports all rows from the Excel file
-- **Bulk archive employees** — Select and archive multiple employees at once
-- **Bulk delete archived employees** — Select and permanently delete multiple archived employees at once
-
 ### Bug Fixes / UI Adjustments
-- **Reports fix** — Fixed a bug in Reports
+- **Employee count when archiving** — Reports employee total now excludes archived employees
+- **Long training titles** — Training titles and process classifications wrap instead of truncating on the Viewer Dashboard
