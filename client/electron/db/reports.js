@@ -16,7 +16,7 @@ async function overview() {
   const in10 = daysFromToday(10);
 
   const totalEmployees = await scalar(pool, "SELECT COUNT(*) c FROM employees WHERE status = 'active'");
-  const employeeTotal = await scalar(pool, 'SELECT COUNT(*) c FROM employees');
+  const employeeTotal = await scalar(pool, "SELECT COUNT(*) c FROM employees WHERE status <> 'archived'");
   const totalTrainings = await scalar(pool, 'SELECT COUNT(*) c FROM trainings WHERE is_archived = 0');
   const activeCertifications = await scalar(pool,
     `SELECT COUNT(*) c FROM trainings

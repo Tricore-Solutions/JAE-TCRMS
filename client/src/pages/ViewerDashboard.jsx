@@ -656,10 +656,10 @@ export default function ViewerDashboard() {
                   const certLabel = certRecertLabel(t.cert_recert);
                   return (
                   <tr key={t.id} className={`transition-colors ${getTrainingRowClass(t.expiration_date, t.remarks)}`}>
-                    <td className="px-3 py-3 text-gray-900 font-medium max-w-[180px]">
-                      <p className="truncate">{t.title}</p>
+                    <td className="px-3 py-3 text-gray-900 font-medium max-w-[220px]">
+                      <p className="whitespace-normal break-words leading-snug">{t.title}</p>
                       {t.process_classification && (
-                        <p className="text-xs text-gray-500 truncate">{t.process_classification}</p>
+                        <p className="text-xs text-gray-500 whitespace-normal break-words mt-0.5">{t.process_classification}</p>
                       )}
                     </td>
                     <td className="px-3 py-3 text-gray-700 whitespace-nowrap">{t.category || '—'}</td>
