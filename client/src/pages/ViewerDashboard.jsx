@@ -65,7 +65,7 @@ function certRecertLabel(value) {
 }
 
 function buildFilterParams({
-  search, searchMode, filterFactory, filterLine, filterCategory, filterStatus,
+  search, searchMode, filterFactory, filterLine, filterTeam, filterCategory, filterStatus,
   filterCertRecert, filterPassFail, filterTake, filterDateFrom, filterDateTo,
   filterExpiryFrom, filterExpiryTo,
 }) {
@@ -77,6 +77,7 @@ function buildFilterParams({
   }
   if (filterFactory) params.factory = filterFactory;
   if (filterLine) params.line = filterLine;
+  if (filterTeam) params.team = filterTeam;
   if (filterCategory) params.category = filterCategory;
   if (filterCertRecert) params.cert_recert = filterCertRecert;
   if (filterPassFail) params.pass_fail = filterPassFail;
@@ -106,6 +107,7 @@ export default function ViewerDashboard() {
   const [searchMode, setSearchMode] = useState('employee');
   const [filterFactory, setFilterFactory] = useState('');
   const [filterLine, setFilterLine] = useState('');
+  const [filterTeam, setFilterTeam] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterCertRecert, setFilterCertRecert] = useState('');
@@ -116,6 +118,7 @@ export default function ViewerDashboard() {
   const [filterExpiryFrom, setFilterExpiryFrom] = useState('');
   const [filterExpiryTo, setFilterExpiryTo] = useState('');
   const [lines, setLines] = useState([]);
+  const [teams, setTeams] = useState([]);
 
   const [viewModal, setViewModal] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -125,7 +128,7 @@ export default function ViewerDashboard() {
     else setRefreshing(true);
     try {
       const params = buildFilterParams({
-        search, searchMode, filterFactory, filterLine, filterCategory, filterStatus,
+        search, searchMode, filterFactory, filterLine, filterTeam, filterCategory, filterStatus,
         filterCertRecert, filterPassFail, filterTake, filterDateFrom, filterDateTo,
         filterExpiryFrom, filterExpiryTo,
       });
@@ -135,6 +138,7 @@ export default function ViewerDashboard() {
       ]);
       setRecords(trRes.data || []);
       setLines(filtersRes.data?.lines || []);
+      setTeams(filtersRes.data?.teams || []);
     } catch {
       setRecords([]);
       toast('Failed to load training records.', 'error');
@@ -144,7 +148,7 @@ export default function ViewerDashboard() {
       isInitialLoad.current = false;
     }
   }, [
-    search, searchMode, filterFactory, filterLine, filterCategory, filterStatus,
+    search, searchMode, filterFactory, filterLine, filterTeam, filterCategory, filterStatus,
     filterCertRecert, filterPassFail, filterTake, filterDateFrom, filterDateTo,
     filterExpiryFrom, filterExpiryTo,
   ]);
@@ -152,7 +156,7 @@ export default function ViewerDashboard() {
   useEffect(() => { load(); }, [load]);
 
   const hasActiveFilters = Boolean(
-    search || filterFactory || filterLine || filterCategory || filterStatus
+    search || filterFactory || filterLine || filterTeam || filterCategory || filterStatus
     || filterCertRecert || filterPassFail || filterTake || filterDateFrom
     || filterDateTo || filterExpiryFrom || filterExpiryTo,
   );
@@ -162,6 +166,7 @@ export default function ViewerDashboard() {
     setSearchMode('employee');
     setFilterFactory('');
     setFilterLine('');
+    setFilterTeam('');
     setFilterCategory('');
     setFilterStatus('');
     setFilterCertRecert('');
@@ -232,6 +237,9 @@ export default function ViewerDashboard() {
       <span className="text-sm text-gray-600">{v}</span>
     )},
     { key: 'line', label: 'Line', render: (v) => (
+      <span className="text-sm text-gray-700">{v || '—'}</span>
+    )},
+    { key: 'team', label: 'Team', render: (v) => (
       <span className="text-sm text-gray-700">{v || '—'}</span>
     )},
     { key: 'category', label: 'Category', render: (v) => (
@@ -401,6 +409,14 @@ export default function ViewerDashboard() {
               >
                 <option value="">All Lines</option>
                 {lines.map((l) => <option key={l} value={l}>{l}</option>)}
+              </select>
+              <select
+                value={filterTeam}
+                onChange={(e) => setFilterTeam(e.target.value)}
+                className="bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#1D72B8] max-w-64"
+              >
+                <option value="">All Teams</option>
+                {teams.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
               <select
                 value={filterCategory}

@@ -221,6 +221,8 @@ def export_trainings(request):
 
     category = request.query_params.get('category')
     factory = request.query_params.get('factory')
+    line = request.query_params.get('line')
+    team = request.query_params.get('team')
     search = request.query_params.get('search')
     take = request.query_params.get('take')
     training_date = request.query_params.get('training_date')
@@ -229,6 +231,10 @@ def export_trainings(request):
     title = request.query_params.get('title')
     if factory:
         qs = qs.filter(employee__factory=factory)
+    if line:
+        qs = qs.filter(employee__line__icontains=line)
+    if team:
+        qs = qs.filter(employee__team=team)
     if category:
         qs = qs.filter(category=category)
     if title:

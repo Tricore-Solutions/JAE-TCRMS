@@ -21,6 +21,7 @@ def public_trainings(request):
 
     factory = request.query_params.get('factory')
     line = request.query_params.get('line')
+    team = request.query_params.get('team')
     category = request.query_params.get('category')
     title = request.query_params.get('title')
     take = request.query_params.get('take')
@@ -34,6 +35,8 @@ def public_trainings(request):
         qs = qs.filter(employee__factory=factory)
     if line:
         qs = qs.filter(employee__line__icontains=line)
+    if team:
+        qs = qs.filter(employee__team=team)
     if category:
         qs = qs.filter(category=category)
     if title:
@@ -95,7 +98,14 @@ def public_filters(request):
         .distinct()
         .order_by('line')
     )
-    return Response({'lines': lines})
+    teams = list(
+        Employee.objects.filter(status='active')
+        .exclude(team='')
+        .values_list('team', flat=True)
+        .distinct()
+        .order_by('team')
+    )
+    return Response({'lines': lines, 'teams': teams})
 
 
 @api_view(['GET'])

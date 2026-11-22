@@ -129,6 +129,31 @@ function compactKey(value) {
   return String(value == null ? '' : value).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
 }
 
+function formatTeamSuffix(suffix) {
+  const s = String(suffix || '').trim();
+  if (!s) return '';
+  if (/^[A-Za-z0-9]{1,3}$/.test(s)) return s.toUpperCase();
+  return s
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+    .join(' ');
+}
+
+/** "A", "Team A", "team-a" → "TEAM A". */
+function canonicalizeTeam(value) {
+  const raw = String(value == null ? '' : value).trim();
+  if (!raw) return '';
+  const teamMatch = raw.match(/^team\s*[-_:.]?\s*(.+)$/i);
+  if (teamMatch) {
+    const suffix = formatTeamSuffix(teamMatch[1]);
+    return suffix ? `TEAM ${suffix}` : 'TEAM';
+  }
+  if (/^[A-Za-z0-9]{1,3}$/.test(raw)) {
+    return `TEAM ${raw.toUpperCase()}`;
+  }
+  return raw;
+}
+
 function normalizeCertRecert(value) {
   const text = compactKey(value);
   if (!text) return null;
@@ -177,6 +202,8 @@ module.exports = {
   parseTrainingValidity,
   MONTH_NAMES_SHORT,
   compactKey,
+  formatTeamSuffix,
+  canonicalizeTeam,
   normalizeCertRecert,
   normalizePassFail,
   normalizeRemarks,

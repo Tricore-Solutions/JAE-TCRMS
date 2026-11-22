@@ -232,6 +232,7 @@ async function exportTrainings(params = {}) {
 
   if (params.factory) { where.push('e.factory = ?'); vals.push(params.factory); }
   if (params.line) { where.push('e.line LIKE ?'); vals.push(`%${params.line}%`); }
+  if (params.team) { where.push('e.team = ?'); vals.push(params.team); }
   if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
   if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
   if (params.cert_recert) {

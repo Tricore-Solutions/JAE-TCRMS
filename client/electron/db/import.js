@@ -5,7 +5,7 @@ const { getPool } = require('./pool');
 const { logAudit } = require('./audit');
 const { requireRole } = require('./auth');
 const {
-  apiError, calcExpiration, compactKey,
+  apiError, calcExpiration, compactKey, canonicalizeTeam,
   normalizeCertRecert, normalizePassFail, normalizeRemarks,
 } = require('./helpers');
 
@@ -239,6 +239,45 @@ function parseValidityMonths(value) {
   return parseValidity(value).months;
 }
 
+function preferTeamSpellings(teams) {
+  return [...teams].sort((a, b) => {
+    const aScore = /^TEAM\s/.test(a) ? 0 : /^team\b/i.test(a) ? 1 : 2;
+    const bScore = /^TEAM\s/.test(b) ? 0 : /^team\b/i.test(b) ? 1 : 2;
+    if (aScore !== bScore) return aScore - bScore;
+    return String(a).localeCompare(String(b));
+  });
+}
+
+function buildTeamAliases(knownTeams) {
+  const aliases = {};
+  for (const team of preferTeamSpellings(knownTeams)) {
+    const key = compactKey(team);
+    if (key && !Object.prototype.hasOwnProperty.call(aliases, key)) aliases[key] = team;
+    const m = String(team).match(/^team\s*[-_:.]?\s*(.+)$/i);
+    if (m) {
+      const suffixKey = compactKey(m[1]);
+      if (suffixKey && !Object.prototype.hasOwnProperty.call(aliases, suffixKey)) {
+        aliases[suffixKey] = team;
+      }
+    }
+  }
+  return aliases;
+}
+
+function mapTeam(value, knownTeams = []) {
+  const raw = cellStr(value);
+  if (!raw) return '';
+  const aliases = buildTeamAliases(knownTeams);
+  const matched = matchOption(value, knownTeams, aliases);
+  if (matched) return canonicalizeTeam(matched);
+  const canonical = canonicalizeTeam(raw);
+  if (canonical && canonical !== raw) {
+    const matchedCanonical = matchOption(canonical, knownTeams, aliases);
+    if (matchedCanonical) return canonicalizeTeam(matchedCanonical);
+  }
+  return canonical;
+}
+
 function mapClassification(value) {
   return matchOption(value, PROCESS_CLASSIFICATIONS, CLASSIFICATION_ALIASES) || '';
 }
@@ -373,6 +412,16 @@ async function importTrainingRecords(bytes, user) {
   const rows = readImportRows(bytes);
   if (!rows.length) throw apiError('No data rows found in the Excel file.', 400);
 
+  const [existingTeamRows] = await pool.query(
+    "SELECT DISTINCT team FROM employees WHERE team IS NOT NULL AND team <> ''",
+  );
+  const knownTeams = [
+    ...new Set([
+      ...existingTeamRows.map((r) => r.team),
+      ...rows.map((item) => canonicalizeTeam(item.team)).filter(Boolean),
+    ]),
+  ];
+
   const errors = [];
   const employeePayloads = new Map(); // employee_id -> attrs (last wins)
 
@@ -397,7 +446,7 @@ async function importTrainingRecords(bytes, user) {
       full_name: normalizedName,
       factory: mapFactory(item.factory),
       line: cellStr(item.line),
-      team: cellStr(item.team),
+      team: mapTeam(item.team, knownTeams),
       employment_status: mapEmploymentStatus(item.employment_status),
       hire_date: parseExcelDate(item.hire_date),
       status: 'active',

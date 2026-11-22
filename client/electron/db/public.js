@@ -42,6 +42,7 @@ async function trainings(params = {}) {
 
   if (params.factory) { where.push('e.factory = ?'); vals.push(params.factory); }
   if (params.line) { where.push('e.line LIKE ?'); vals.push(`%${params.line}%`); }
+  if (params.team) { where.push('e.team = ?'); vals.push(params.team); }
   if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
   if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
   if (params.cert_recert) {
@@ -93,8 +94,12 @@ async function filters() {
   const [l] = await pool.query(
     "SELECT DISTINCT line FROM employees WHERE status = 'active' AND line <> '' ORDER BY line",
   );
+  const [t] = await pool.query(
+    "SELECT DISTINCT team FROM employees WHERE status = 'active' AND team <> '' ORDER BY team",
+  );
   return {
     lines: l.map((r) => r.line),
+    teams: t.map((r) => r.team),
   };
 }
 

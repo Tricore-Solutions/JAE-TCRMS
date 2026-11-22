@@ -79,9 +79,18 @@ def training_list_create(request):
         employee_id = request.query_params.get('employee_id')
         category = request.query_params.get('category')
         search = request.query_params.get('search')
+        factory = request.query_params.get('factory')
+        line = request.query_params.get('line')
+        team = request.query_params.get('team')
 
         if employee_id:
             qs = qs.filter(employee_id=employee_id)
+        if factory:
+            qs = qs.filter(employee__factory=factory)
+        if line:
+            qs = qs.filter(employee__line__icontains=line)
+        if team:
+            qs = qs.filter(employee__team=team)
         if category:
             qs = qs.filter(category=category)
         title = request.query_params.get('title')

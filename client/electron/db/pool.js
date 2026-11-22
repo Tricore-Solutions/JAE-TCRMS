@@ -199,6 +199,7 @@ async function ensureSchema() {
   }
   await migrateCertRecertColumn();
   await migrateDropEmployeePosition();
+  await migrateNormalizeEmployeeTeams();
 }
 
 async function migrateDropEmployeePosition() {
@@ -208,6 +209,19 @@ async function migrateDropEmployeePosition() {
   );
   if (cols.length) {
     await pool.query('ALTER TABLE employees DROP COLUMN position');
+  }
+}
+
+async function migrateNormalizeEmployeeTeams() {
+  const { canonicalizeTeam } = require('./helpers');
+  const [rows] = await pool.query(
+    "SELECT DISTINCT team FROM employees WHERE team IS NOT NULL AND team <> ''",
+  );
+  for (const { team } of rows) {
+    const next = canonicalizeTeam(team);
+    if (next && next !== team) {
+      await pool.query('UPDATE employees SET team = ?, updated_at = NOW(6) WHERE team = ?', [next, team]);
+    }
   }
 }
 

@@ -215,6 +215,75 @@ def map_classification(value: str) -> str:
     return raw
 
 
+def _format_team_suffix(suffix: str) -> str:
+    s = (suffix or '').strip()
+    if not s:
+        return ''
+    if re.fullmatch(r'[A-Za-z0-9]{1,3}', s):
+        return s.upper()
+    return ' '.join(w[:1].upper() + w[1:].lower() for w in s.split())
+
+
+def canonicalize_team(value) -> str:
+    """Normalize 'A', 'Team A', 'team-a' → 'TEAM A'."""
+    raw = _cell_str(value)
+    if not raw:
+        return ''
+    team_match = re.match(r'^team\s*[-_:.]?\s*(.+)$', raw, re.IGNORECASE)
+    if team_match:
+        suffix = _format_team_suffix(team_match.group(1))
+        return f'TEAM {suffix}' if suffix else 'TEAM'
+    if re.fullmatch(r'[A-Za-z0-9]{1,3}', raw):
+        return f'TEAM {raw.upper()}'
+    return raw
+
+
+def _team_sort_key(team: str):
+    t = team or ''
+    if t.startswith('TEAM '):
+        return (0, t)
+    if re.match(r'^team\b', t, re.IGNORECASE):
+        return (1, t)
+    return (2, t)
+
+
+def _prefer_team_spellings(teams: list[str]) -> list[str]:
+    return sorted(teams, key=_team_sort_key)
+
+
+def map_team(value, known_teams: list[str] | None = None) -> str:
+    raw = _cell_str(value)
+    if not raw:
+        return ''
+    known = _prefer_team_spellings(list(known_teams or []))
+    aliases = {}
+    for team in known:
+        key = _compact_key(team)
+        if key and key not in aliases:
+            aliases[key] = team
+        m = re.match(r'^team\s*[-_:.]?\s*(.+)$', team or '', re.IGNORECASE)
+        if m:
+            suffix_key = _compact_key(m.group(1))
+            if suffix_key and suffix_key not in aliases:
+                aliases[suffix_key] = team
+
+    raw_key = _compact_key(raw)
+    if raw_key in aliases:
+        return canonicalize_team(aliases[raw_key])
+    for team in known:
+        if _compact_key(team) == raw_key:
+            return canonicalize_team(team)
+
+    canonical = canonicalize_team(raw)
+    can_key = _compact_key(canonical)
+    if can_key in aliases:
+        return canonicalize_team(aliases[can_key])
+    for team in known:
+        if _compact_key(team) == can_key:
+            return canonicalize_team(team)
+    return canonical
+
+
 def _map_headers(header_row) -> dict:
     mapping = {}
     for idx, cell in enumerate(header_row):
@@ -299,11 +368,25 @@ def import_training_records(file_obj, user) -> dict:
             'full_name': normalized_name,
             'factory': _cell_str(item.get('factory')),
             'line': _cell_str(item.get('line')),
-            'team': _cell_str(item.get('team')),
+            'team': item.get('team'),  # normalized below with known teams
             'employment_status': _cell_str(item.get('employment_status')),
             'hire_date': parse_excel_date(item.get('hire_date')),
             'status': 'active',
         }
+
+    known_teams = list(
+        Employee.objects.exclude(team='')
+        .exclude(team__isnull=True)
+        .values_list('team', flat=True)
+        .distinct()
+    )
+    known_teams = list({
+        *known_teams,
+        *(canonicalize_team(attrs['team']) for attrs in employee_payloads.values()),
+    })
+    known_teams = [t for t in known_teams if t]
+    for attrs in employee_payloads.values():
+        attrs['team'] = map_team(attrs['team'], known_teams)
 
     existing = {
         e.employee_id: e

@@ -68,6 +68,7 @@ async function list(params = {}) {
   if (params.employee_id) { where.push('t.employee_id = ?'); vals.push(params.employee_id); }
   if (params.factory) { where.push('e.factory = ?'); vals.push(params.factory); }
   if (params.line) { where.push('e.line LIKE ?'); vals.push(`%${params.line}%`); }
+  if (params.team) { where.push('e.team = ?'); vals.push(params.team); }
   if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
   if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
   if (params.worker_line_status) { where.push('t.worker_line_status = ?'); vals.push(params.worker_line_status); }
