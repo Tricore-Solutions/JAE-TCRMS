@@ -41,6 +41,10 @@ const CLASSIFICATION_CHIP_STYLES = {
   Expert: 'bg-purple-50 text-purple-700 border border-purple-200',
   'Non-sensing': 'bg-slate-50 text-slate-700 border border-slate-200',
   Sensing: 'bg-cyan-50 text-cyan-700 border border-cyan-200',
+  Critical: 'bg-red-50 text-red-700 border border-red-200',
+  Difficult: 'bg-orange-50 text-orange-700 border border-orange-200',
+  Easy: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+  Special: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
 };
 
 function getClassificationChipClass(value) {

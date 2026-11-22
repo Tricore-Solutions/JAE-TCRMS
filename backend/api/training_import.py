@@ -206,7 +206,10 @@ def map_classification(value: str) -> str:
     if mapped:
         return mapped
     # Title-case common variants already matching UI options
-    for option in ('Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing'):
+    for option in (
+        'Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing',
+        'Critical', 'Difficult', 'Easy', 'Special',
+    ):
         if raw.lower() == option.lower():
             return option
     return raw

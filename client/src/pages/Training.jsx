@@ -46,7 +46,10 @@ function getExpirationUrgency(expirationDate) {
 const CERT_RECERT_OPTIONS = ['CERT', 'RE-CERT'];
 const PASS_FAIL_OPTIONS = ['Passed', 'Failed'];
 const REMARKS_OPTIONS = ['ACTIVE', 'INACTIVE'];
-const PROCESS_CLASSIFICATION_OPTIONS = ['Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing'];
+const PROCESS_CLASSIFICATION_OPTIONS = [
+  'Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing',
+  'Critical', 'Difficult', 'Easy', 'Special',
+];
 const CLASSIFICATION_CHIP_STYLES = {
   Beginner: 'bg-green-50 text-green-700 border border-green-200',
   Basic: 'bg-blue-50 text-[#1D72B8] border border-blue-200',
@@ -54,6 +57,10 @@ const CLASSIFICATION_CHIP_STYLES = {
   Expert: 'bg-purple-50 text-purple-700 border border-purple-200',
   'Non-sensing': 'bg-slate-50 text-slate-700 border border-slate-200',
   Sensing: 'bg-cyan-50 text-cyan-700 border border-cyan-200',
+  Critical: 'bg-red-50 text-red-700 border border-red-200',
+  Difficult: 'bg-orange-50 text-orange-700 border border-orange-200',
+  Easy: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+  Special: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
 };
 
 function getClassificationChipClass(value) {

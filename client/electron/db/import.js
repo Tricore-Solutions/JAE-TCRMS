@@ -54,6 +54,7 @@ const OFFICIAL_CATEGORIES = [
 
 const PROCESS_CLASSIFICATIONS = [
   'Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing',
+  'Critical', 'Difficult', 'Easy', 'Special',
 ];
 
 const FACTORIES = ['1ST', '2ND'];
