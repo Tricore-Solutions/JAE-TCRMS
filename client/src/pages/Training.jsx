@@ -295,9 +295,22 @@ export default function Training() {
       }
       const today = new Date().toISOString().split('T')[0];
       const rows = res.data.map((r) => ({
-        ...r,
-        training_date: formatDate(r.training_date, ''),
-        expiration_date: formatDate(r.expiration_date, ''),
+        'Employee ID': r.emp_code || '',
+        'Full Name': r.full_name || '',
+        'Factory': r.factory || '',
+        'Line': r.line || '',
+        'Team': r.team || '',
+        'Classification': r.process_classification || '',
+        'Training Title': r.title || '',
+        'Category': r.category || '',
+        'Take': TAKE_OPTIONS.find(o => o.value === r.take)?.label || `${r.take || 1}st Take`,
+        'Validity': formatValidityLabel(r),
+        'Training Date': formatDate(r.training_date, ''),
+        'Trainer': r.trainer || '',
+        'Expiration': r.expiration_date ? formatDate(r.expiration_date, '') : 'No expiry',
+        'CERT/RE-CERT': certRecertLabel(r.cert_recert),
+        'Passed/Failed': r.pass_fail === 'Failed' ? 'Failed' : 'Passed',
+        'Remarks': r.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
       }));
       exportJsonToXLSX(rows, 'Training Records', `JAE-TRMS-Training-Report-${today}.xlsx`);
       toast(`Exported ${rows.length} records to Excel.`, 'success');

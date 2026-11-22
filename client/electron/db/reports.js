@@ -221,7 +221,6 @@ async function exportTrainings(params = {}) {
   if (params.line) { where.push('e.line LIKE ?'); vals.push(`%${params.line}%`); }
   if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
   if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
-  if (params.worker_line_status) { where.push('t.worker_line_status = ?'); vals.push(params.worker_line_status); }
   if (params.cert_recert) { where.push('t.cert_recert = ?'); vals.push(normalizeCertRecert(params.cert_recert)); }
   if (params.pass_fail) { where.push('t.pass_fail = ?'); vals.push(params.pass_fail === 'Failed' ? 'Failed' : 'Passed'); }
   if (params.take) { where.push('t.take = ?'); vals.push(parseInt(params.take, 10)); }
@@ -250,14 +249,13 @@ async function exportTrainings(params = {}) {
     vals.push(current, in10);
   }
 
-  const sql = `SELECT t.id, e.employee_id AS emp_code, e.full_name, e.factory, e.line, e.team,
-    t.title, t.category, t.training_date, t.trainer, t.validity_months, t.expiration_date,
-    t.process_classification, t.worker_line_status, t.cert_recert, t.pass_fail, t.take, t.remarks
+  const sql = `SELECT e.employee_id AS emp_code, e.full_name, e.factory, e.line, e.team,
+    t.title, t.category, t.training_date, t.trainer, t.validity_months, t.validity_days, t.expiration_date,
+    t.process_classification, t.cert_recert, t.pass_fail, t.take, t.remarks
     FROM trainings t JOIN employees e ON e.id = t.employee_id
     WHERE ${where.join(' AND ')} ORDER BY t.training_date DESC, t.id DESC`;
   const [rows] = await pool.query(sql, vals);
   return rows.map((t) => ({
-    id: t.id,
     emp_code: t.emp_code,
     full_name: t.full_name,
     factory: t.factory,
@@ -268,9 +266,9 @@ async function exportTrainings(params = {}) {
     training_date: String(t.training_date).slice(0, 10),
     trainer: t.trainer,
     validity_months: t.validity_months,
+    validity_days: t.validity_days,
     expiration_date: t.expiration_date ? String(t.expiration_date).slice(0, 10) : null,
     process_classification: t.process_classification,
-    worker_line_status: t.worker_line_status,
     cert_recert: normalizeCertRecert(t.cert_recert),
     pass_fail: t.pass_fail === 'Failed' ? 'Failed' : 'Passed',
     take: t.take,

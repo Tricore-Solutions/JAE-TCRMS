@@ -216,7 +216,6 @@ def export_trainings(request):
     category = request.query_params.get('category')
     factory = request.query_params.get('factory')
     search = request.query_params.get('search')
-    worker_line_status = request.query_params.get('worker_line_status')
     take = request.query_params.get('take')
     training_date = request.query_params.get('training_date')
     emp_status = request.query_params.get('status')
@@ -228,8 +227,6 @@ def export_trainings(request):
         qs = qs.filter(category=category)
     if title:
         qs = qs.filter(title=title)
-    if worker_line_status:
-        qs = qs.filter(worker_line_status=worker_line_status)
     if take:
         qs = qs.filter(take=int(take))
     if training_date:
@@ -264,7 +261,6 @@ def export_trainings(request):
     for training in qs.order_by('employee__full_name', '-training_date'):
         employee = training.employee
         rows.append({
-            'id': training.id,
             'emp_code': employee.employee_id,
             'full_name': employee.full_name,
             'factory': employee.factory,
@@ -275,11 +271,15 @@ def export_trainings(request):
             'training_date': training.training_date.isoformat(),
             'trainer': training.trainer,
             'validity_months': training.validity_months,
+            'validity_days': training.validity_days,
             'expiration_date': (
                 training.expiration_date.isoformat() if training.expiration_date else None
             ),
             'process_classification': training.process_classification,
-            'worker_line_status': training.worker_line_status,
+            'cert_recert': getattr(training, 'cert_recert', 'CERT'),
+            'pass_fail': (
+                'Failed' if getattr(training, 'pass_fail', 'Passed') == 'Failed' else 'Passed'
+            ),
             'take': training.take,
             'remarks': training.remarks,
         })
