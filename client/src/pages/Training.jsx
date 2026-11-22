@@ -404,7 +404,7 @@ export default function Training() {
   };
 
   const columns = [
-    ...(isAdmin ? [{
+    ...(canEdit ? [{
       key: '__check__',
       sortable: false,
       className: 'w-10',
@@ -545,11 +545,9 @@ export default function Training() {
             <button onClick={e => { e.stopPropagation(); openEdit(row); }} className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
               Edit
             </button>
-            {isAdmin && (
-              <button onClick={e => { e.stopPropagation(); setDeleteConfirm(row); }} className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
-                Archive
-              </button>
-            )}
+            <button onClick={e => { e.stopPropagation(); setDeleteConfirm(row); }} className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
+              Archive
+            </button>
           </>
         )}
       </div>
@@ -722,7 +720,7 @@ export default function Training() {
       </div>
 
       {/* Bulk Action Bar */}
-      {isAdmin && checkedCount > 0 && (
+      {canEdit && checkedCount > 0 && (
         <div className="flex-shrink-0 flex items-center gap-3 px-4 py-2.5 mb-2 bg-blue-50 border border-blue-200 rounded-lg">
           <CheckSquare size={16} className="text-blue-600 shrink-0" />
           <span className="text-sm text-blue-800 font-medium">{checkedCount} record{checkedCount !== 1 ? 's' : ''} selected</span>

@@ -248,7 +248,7 @@ export default function Employees() {
   };
 
   const columns = [
-    ...(isAdmin ? [{
+    ...(canEdit ? [{
       key: '__check__',
       sortable: false,
       className: 'w-10',
@@ -297,11 +297,9 @@ export default function Employees() {
             <button onClick={e => { e.stopPropagation(); openEdit(row); }} className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
               Edit
             </button>
-            {isAdmin && (
-              <button onClick={e => { e.stopPropagation(); setArchiveConfirm(row); }} className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
-                Archive
-              </button>
-            )}
+            <button onClick={e => { e.stopPropagation(); setArchiveConfirm(row); }} className="px-2.5 py-1 text-xs font-medium text-gray-500 bg-gray-50 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors">
+              Archive
+            </button>
           </>
         )}
       </div>
@@ -372,7 +370,7 @@ export default function Employees() {
         </div>
       </div>
 
-      {isAdmin && checkedCount > 0 && (
+      {canEdit && checkedCount > 0 && (
         <div className="flex items-center gap-3 px-4 py-2.5 mb-3 bg-blue-50 border border-blue-200 rounded-lg">
           <CheckSquare size={16} className="text-blue-600 shrink-0" />
           <span className="text-sm text-blue-800 font-medium">{checkedCount} employee{checkedCount !== 1 ? 's' : ''} selected</span>

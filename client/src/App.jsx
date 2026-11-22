@@ -78,7 +78,7 @@ function AppRoutes() {
         <RequireAuth roles={['admin']}><Reports /></RequireAuth>
       } />
       <Route path="/admin/archive" element={
-        <RequireAuth roles={['admin']}><Archive /></RequireAuth>
+        <RequireAuth roles={['admin', 'encoder']}><Archive /></RequireAuth>
       } />
 
       {/* Encoder routes */}
@@ -91,6 +91,9 @@ function AppRoutes() {
       <Route path="/encoder/training" element={
         <RequireAuth roles={['encoder', 'admin']}><Training /></RequireAuth>
       } />
+      <Route path="/encoder/archive" element={
+        <RequireAuth roles={['encoder', 'admin']}><Archive /></RequireAuth>
+      } />
 
       {/* Shared */}
       <Route path="/employees" element={
@@ -100,7 +103,7 @@ function AppRoutes() {
         <RequireAuth roles={['admin', 'encoder']}><Training /></RequireAuth>
       } />
       <Route path="/archive" element={
-        <RequireAuth roles={['admin']}><Archive /></RequireAuth>
+        <RequireAuth roles={['admin', 'encoder']}><Archive /></RequireAuth>
       } />
 
       <Route path="*" element={<Navigate to="/login" replace />} />

@@ -19,6 +19,7 @@ const encoderNav = [
   { to: '/encoder/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/encoder/training', icon: ClipboardList, label: 'Training Records' },
   { to: '/encoder/employees', icon: Users, label: 'Employees' },
+  { to: '/encoder/archive', icon: Archive, label: 'Archive' },
 ];
 
 const roleConfig = {

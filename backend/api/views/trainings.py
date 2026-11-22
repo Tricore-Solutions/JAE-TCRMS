@@ -7,7 +7,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from api.models import Employee, Training
-from api.permissions import IsAdmin, IsAdminOrEncoder
+from api.permissions import IsAdminOrEncoder
 from api.serializers import TrainingListSerializer, TrainingSerializer
 from api.training_import import import_training_records
 from api.utils import calc_expiration, days_from_today, log_audit, parse_training_validity, today
@@ -259,7 +259,7 @@ def training_detail(request, pk):
         )
         return Response(TrainingSerializer(training).data)
 
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=status.HTTP_403_FORBIDDEN)
 
     training.is_archived = True
@@ -272,7 +272,7 @@ def training_detail(request, pk):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def archived_trainings(request):
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=403)
     qs = Training.objects.select_related('employee').filter(is_archived=True).order_by('-archived_at')
     return Response(TrainingListSerializer(qs, many=True).data)
@@ -281,7 +281,7 @@ def archived_trainings(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def restore_training(request, pk):
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=403)
     try:
         training = Training.objects.get(pk=pk, is_archived=True)
@@ -297,7 +297,7 @@ def restore_training(request, pk):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def delete_archived_training(request, pk):
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=403)
     try:
         training = Training.objects.get(pk=pk, is_archived=True)
@@ -337,7 +337,7 @@ def import_trainings(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def bulk_archive_trainings(request):
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=403)
     ids = request.data.get('ids', [])
     if not ids or not isinstance(ids, list):
@@ -353,7 +353,7 @@ def bulk_archive_trainings(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def bulk_restore_trainings(request):
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=403)
     ids = request.data.get('ids', [])
     if not ids or not isinstance(ids, list):
@@ -368,7 +368,7 @@ def bulk_restore_trainings(request):
 @api_view(['DELETE'])
 @permission_classes([IsAuthenticated])
 def bulk_delete_trainings(request):
-    if not IsAdmin().has_permission(request, None):
+    if not IsAdminOrEncoder().has_permission(request, None):
         return Response({'error': 'Insufficient permissions'}, status=403)
     ids = request.data.get('ids', [])
     if not ids or not isinstance(ids, list):

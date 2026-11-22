@@ -372,7 +372,7 @@ async function update({ id, data } = {}) {
 
 // DELETE on a training soft-archives it (matches Django training_detail DELETE).
 async function remove({ id } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const training = await findById(id);
   if (!training) throw apiError('Training record not found', 404);
@@ -382,14 +382,14 @@ async function remove({ id } = {}) {
 }
 
 async function archived() {
-  requireRole('admin');
+  requireRole('admin', 'encoder');
   const pool = getPool();
   const [rows] = await pool.query(`${LIST_SELECT} WHERE t.is_archived = 1 ORDER BY t.archived_at DESC`);
   return rows.map(serializeList);
 }
 
 async function restore({ id } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const training = await findById(id, true);
   if (!training) throw apiError('Archived record not found', 404);
@@ -399,7 +399,7 @@ async function restore({ id } = {}) {
 }
 
 async function deletePermanent({ id } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const training = await findById(id, true);
   if (!training) throw apiError('Archived record not found', 404);
@@ -415,7 +415,7 @@ function normalizeIds(ids) {
 }
 
 async function bulkArchive({ ids } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const list_ = normalizeIds(ids);
   const [res] = await pool.query(
@@ -428,7 +428,7 @@ async function bulkArchive({ ids } = {}) {
 }
 
 async function bulkRestore({ ids } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const list_ = normalizeIds(ids);
   const [res] = await pool.query(
@@ -441,7 +441,7 @@ async function bulkRestore({ ids } = {}) {
 }
 
 async function bulkDelete({ ids } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const list_ = normalizeIds(ids);
   const [res] = await pool.query('DELETE FROM trainings WHERE id IN (?) AND is_archived = 1', [list_]);

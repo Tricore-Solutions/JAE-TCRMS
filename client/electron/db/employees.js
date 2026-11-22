@@ -216,7 +216,7 @@ async function update({ id, data } = {}) {
 }
 
 async function remove({ id } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const employee = await getById(id);
   if (!employee) throw apiError('Employee not found', 404);
@@ -258,7 +258,7 @@ async function remove({ id } = {}) {
 }
 
 async function bulkArchive({ ids } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const list_ = normalizeIds(ids);
 
@@ -331,7 +331,7 @@ async function archived() {
 }
 
 async function restore({ id } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const employee = await getById(id);
   if (!employee) throw apiError('Employee not found', 404);
@@ -356,7 +356,7 @@ function normalizeIds(ids) {
 }
 
 async function deletePermanent({ id } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const employee = await getById(id);
   if (!employee) throw apiError('Employee not found', 404);
@@ -396,7 +396,7 @@ async function deletePermanent({ id } = {}) {
 }
 
 async function bulkRestore({ ids } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const list_ = normalizeIds(ids);
   const [res] = await pool.query(
@@ -409,7 +409,7 @@ async function bulkRestore({ ids } = {}) {
 }
 
 async function bulkDelete({ ids } = {}) {
-  const user = requireRole('admin');
+  const user = requireRole('admin', 'encoder');
   const pool = getPool();
   const list_ = normalizeIds(ids);
 

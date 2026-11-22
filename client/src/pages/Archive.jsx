@@ -17,8 +17,8 @@ const TAKE_OPTIONS = [
 ];
 
 export default function Archive() {
-  const { user } = useAuth();
-  const isAdmin = user?.role === 'admin';
+  const { isAdmin, isEncoder } = useAuth();
+  const canManageArchive = isAdmin || isEncoder;
   const { show: toast } = useToast();
 
   const [tab, setTab] = useState('trainings'); // trainings | employees
@@ -331,7 +331,7 @@ export default function Archive() {
   const takeLabel = (v) => TAKE_OPTIONS.find(o => o.value === v)?.label || `${v || 1}st Take`;
 
   const trainingColumns = [
-    ...(isAdmin ? [{
+    ...(canManageArchive ? [{
       key: '__check__',
       sortable: false,
       label: (
@@ -390,7 +390,7 @@ export default function Archive() {
           >
             View
           </button>
-          {isAdmin && (
+          {canManageArchive && (
             <button
               onClick={e => { e.stopPropagation(); setRestoreConfirm(row); }}
               disabled={restoring}
@@ -399,7 +399,7 @@ export default function Archive() {
               Restore
             </button>
           )}
-          {isAdmin && (
+          {canManageArchive && (
             <button
               onClick={e => { e.stopPropagation(); setDeleteConfirm(row); }}
               disabled={deleting}
@@ -414,7 +414,7 @@ export default function Archive() {
   ];
 
   const employeeColumns = [
-    ...(isAdmin ? [{
+    ...(canManageArchive ? [{
       key: '__check__',
       sortable: false,
       label: (
@@ -463,7 +463,7 @@ export default function Archive() {
           >
             View
           </button>
-          {isAdmin && (
+          {canManageArchive && (
             <button
               onClick={e => { e.stopPropagation(); setRestoreEmployeeConfirm(row); }}
               disabled={restoringEmployee}
@@ -472,7 +472,7 @@ export default function Archive() {
               Restore
             </button>
           )}
-          {isAdmin && (
+          {canManageArchive && (
             <button
               onClick={e => { e.stopPropagation(); setDeleteEmployeeConfirm(row); }}
               disabled={deletingEmployee}
@@ -605,7 +605,7 @@ export default function Archive() {
               )}
             </div>
 
-            {isAdmin && checkedCount > 0 && (
+            {canManageArchive && checkedCount > 0 && (
               <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
                 <CheckSquare size={16} className="text-blue-600 shrink-0" />
                 <span className="text-sm text-blue-800 font-medium">{checkedCount} record{checkedCount !== 1 ? 's' : ''} selected</span>
@@ -646,7 +646,7 @@ export default function Archive() {
               />
             </div>
 
-            {isAdmin && checkedCount > 0 && (
+            {canManageArchive && checkedCount > 0 && (
               <div className="flex items-center gap-3 px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-lg">
                 <CheckSquare size={16} className="text-blue-600 shrink-0" />
                 <span className="text-sm text-blue-800 font-medium">{checkedCount} employee{checkedCount !== 1 ? 's' : ''} selected</span>
@@ -687,7 +687,7 @@ export default function Archive() {
                 </div>
               ))}
             </div>
-            {isAdmin && (
+            {canManageArchive && (
               <div className="pt-4 border-t border-gray-100 flex justify-end gap-3">
                 <button onClick={() => { setSelected(null); setDeleteConfirm(selected); }} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors">
                   <Trash2 className="h-4 w-4" /> Delete Permanently
@@ -713,7 +713,7 @@ export default function Archive() {
                 </div>
               ))}
             </div>
-            {isAdmin && (
+            {canManageArchive && (
               <div className="pt-4 border-t border-gray-100 flex justify-end gap-3">
                 <button
                   onClick={() => { setSelectedEmployee(null); setDeleteEmployeeConfirm(selectedEmployee); }}
