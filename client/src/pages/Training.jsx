@@ -13,16 +13,18 @@ import { useToast } from '../components/Toast';
 import { CATEGORIES, FACTORIES } from '../constants';
 
 import {
-  DEFAULT_VALIDITY_OPTION,
+  DEFAULT_VALIDITY_AMOUNT,
+  DEFAULT_VALIDITY_UNIT,
+  VALIDITY_UNITS,
   calcExpirationPreview,
   formatValidityLabel,
-  getValidityOptionsForForm,
   getValidityPreviewLabel,
-  recordToValidityOption,
-  validityOptionToPayload,
+  recordToValidityForm,
+  validityFormToPayload,
 } from '../utils/validity';
 import { formatDate } from '../utils/date';
 import { exportJsonToXLSX } from '../utils/xlsxExport';
+import SwitchToggle from '../components/SwitchToggle';
 
 function getCertStatus(expirationDate, remarks) {
   if (remarks === 'INACTIVE') return 'invalid';
@@ -74,7 +76,11 @@ const TAKE_OPTIONS = [
 
 const emptyForm = {
   employee_id: '', title: '', category: '', training_date: '',
-  trainer: '', validity_option: DEFAULT_VALIDITY_OPTION, process_classification: '', remarks: 'ACTIVE',
+  trainer: '',
+  validity_amount: DEFAULT_VALIDITY_AMOUNT,
+  validity_unit: DEFAULT_VALIDITY_UNIT,
+  no_expiry: false,
+  process_classification: '', remarks: 'ACTIVE',
   cert_recert: 'CERT', pass_fail: 'Passed', take: 1,
 };
 
@@ -139,7 +145,6 @@ export default function Training() {
   const [viewModal, setViewModal] = useState(false);
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState(emptyForm);
-  const [withValidity, setWithValidity] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [exporting, setExporting] = useState(false);
@@ -183,7 +188,6 @@ export default function Training() {
     if (searchParams.get('action') === 'create' && canEdit) {
       setSelected(null);
       setForm({ ...emptyForm, training_date: new Date().toISOString().split('T')[0] });
-      setWithValidity(true);
       setModalOpen(true);
       setSearchParams({}, { replace: true });
     }
@@ -192,30 +196,27 @@ export default function Training() {
   const openCreate = () => {
     setSelected(null);
     setForm(emptyForm);
-    setWithValidity(true);
     setModalOpen(true);
   };
 
   const openEdit = (record) => {
     setSelected(record);
+    const validity = recordToValidityForm(record);
     setForm({
       employee_id: record.employee_id,
       title: record.title,
       category: record.category,
       training_date: record.training_date,
       trainer: record.trainer,
-      validity_option: recordToValidityOption(record),
+      validity_amount: validity.amount,
+      validity_unit: validity.unit,
+      no_expiry: validity.noExpiry,
       process_classification: record.process_classification,
       remarks: record.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
       cert_recert: certRecertLabel(record.cert_recert) || 'CERT',
       pass_fail: record.pass_fail === 'Failed' ? 'Failed' : 'Passed',
       take: record.take || 1,
     });
-    setWithValidity(
-      record.category !== 'Orientation'
-        || Number(record.validity_months) > 0
-        || Number(record.validity_days) > 0,
-    );
     setModalOpen(true);
   };
 
@@ -229,15 +230,26 @@ export default function Training() {
       toast('Employee, title, and training date are required.', 'warning');
       return;
     }
+    if (!form.no_expiry) {
+      const n = Number(form.validity_amount);
+      if (!Number.isFinite(n) || n <= 0) {
+        toast('Enter a validity amount greater than 0, or turn on No expiry.', 'warning');
+        return;
+      }
+    }
     setSaving(true);
-    const validity = form.category === 'Orientation' && !withValidity
-      ? { validity_months: 0, validity_days: null }
-      : validityOptionToPayload(form.validity_option);
+    const validity = validityFormToPayload({
+      noExpiry: form.no_expiry,
+      amount: form.validity_amount,
+      unit: form.validity_unit,
+    });
     const payload = {
       ...form,
       ...validity,
     };
-    delete payload.validity_option;
+    delete payload.validity_amount;
+    delete payload.validity_unit;
+    delete payload.no_expiry;
     try {
       if (selected) {
         await trainingsApi.update(selected.id, payload);
@@ -816,7 +828,7 @@ export default function Training() {
               className="w-full app-input px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
             />
           </div>
-          <div>
+          <div className="col-span-2">
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Trainer / Conducted By</label>
             <input
               type="text"
@@ -825,48 +837,55 @@ export default function Training() {
               className="w-full app-input px-3 py-2.5 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
               placeholder="Trainer name or organization"
             />
-            {form.category === 'Orientation' && (
-              <label className="flex items-center gap-2 mt-2 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={withValidity}
-                  onChange={e => setWithValidity(e.target.checked)}
-                  className="w-4 h-4 rounded accent-blue-500"
-                />
-                <span className="text-sm text-gray-700">With Validity</span>
-              </label>
-            )}
           </div>
-          {!(form.category === 'Orientation' && !withValidity) && (
-            <>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Validity</label>
-                <select
-                  value={form.validity_option}
-                  onChange={e => setForm(f => ({ ...f, validity_option: e.target.value }))}
-                  className="w-full app-input px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
-                >
-                  {getValidityOptionsForForm(selected).map(o => (
-                    <option key={o.id} value={o.id}>{o.label}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1.5">Process Classification</label>
-                <select
-                  value={form.process_classification}
-                  onChange={e => setForm(f => ({ ...f, process_classification: e.target.value }))}
-                  className="w-full app-input px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
-                >
-                  <option value="">Select classification...</option>
-                  {form.process_classification && !PROCESS_CLASSIFICATION_OPTIONS.includes(form.process_classification) && (
-                    <option value={form.process_classification}>{form.process_classification}</option>
-                  )}
-                  {PROCESS_CLASSIFICATION_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-                </select>
-              </div>
-            </>
-          )}
+          <div className="col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-1.5">
+              <label className="block text-sm font-medium text-gray-700">Validity</label>
+              <SwitchToggle
+                id="training-no-expiry"
+                checked={form.no_expiry}
+                onChange={(checked) => setForm(f => ({ ...f, no_expiry: checked }))}
+                label="No expiry"
+              />
+            </div>
+            <div className={`grid grid-cols-2 gap-2 ${form.no_expiry ? 'opacity-50 pointer-events-none' : ''}`}>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                disabled={form.no_expiry}
+                value={form.validity_amount}
+                onChange={e => setForm(f => ({ ...f, validity_amount: e.target.value }))}
+                onWheel={(e) => e.currentTarget.blur()}
+                className="w-full min-w-0 app-input px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8] disabled:bg-gray-50"
+                placeholder="12"
+              />
+              <select
+                disabled={form.no_expiry}
+                value={form.validity_unit}
+                onChange={e => setForm(f => ({ ...f, validity_unit: e.target.value }))}
+                className="w-full min-w-0 app-input px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8] disabled:bg-gray-50"
+              >
+                {VALIDITY_UNITS.map(u => (
+                  <option key={u.id} value={u.id}>{u.label}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1.5">Process Classification</label>
+            <select
+              value={form.process_classification}
+              onChange={e => setForm(f => ({ ...f, process_classification: e.target.value }))}
+              className="w-full app-input px-3 py-2.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8]"
+            >
+              <option value="">Select classification...</option>
+              {form.process_classification && !PROCESS_CLASSIFICATION_OPTIONS.includes(form.process_classification) && (
+                <option value={form.process_classification}>{form.process_classification}</option>
+              )}
+              {PROCESS_CLASSIFICATION_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+            </select>
+          </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1.5">CERT/RE-CERT</label>
             <select
@@ -899,7 +918,7 @@ export default function Training() {
               ))}
             </select>
           </div>
-          <div>
+          <div className="col-span-2">
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Remarks</label>
             <select
               value={form.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE'}
@@ -910,10 +929,10 @@ export default function Training() {
             </select>
           </div>
         </div>
-        {form.training_date && form.validity_option && !(form.category === 'Orientation' && !withValidity) && (
+        {form.training_date && (
           <div className="mt-4 bg-gray-100/50 rounded-lg p-3">
             <p className="text-xs text-gray-500">
-              {form.validity_option === 'none' ? (
+              {form.no_expiry ? (
                 <>
                   Calculated expiration: <span className="text-gray-900 font-medium">None</span>
                   {' '}(No expiry)
@@ -921,8 +940,17 @@ export default function Training() {
               ) : (
                 <>
                   Calculated expiration: <span className="text-gray-900 font-medium">
-                    {formatDate(calcExpirationPreview(form.training_date, form.validity_option))}
-                  </span> ({getValidityPreviewLabel(form.validity_option)} from training date)
+                    {formatDate(calcExpirationPreview(form.training_date, {
+                      noExpiry: form.no_expiry,
+                      amount: form.validity_amount,
+                      unit: form.validity_unit,
+                    }))}
+                  </span>
+                  {' '}({getValidityPreviewLabel({
+                    noExpiry: form.no_expiry,
+                    amount: form.validity_amount,
+                    unit: form.validity_unit,
+                  })} from training date)
                 </>
               )}
             </p>
