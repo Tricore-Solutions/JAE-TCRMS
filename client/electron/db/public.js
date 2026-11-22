@@ -1,7 +1,100 @@
 'use strict';
 
 const { getPool } = require('./pool');
-const { apiError, today, daysFromToday, normalizeCertRecert, calcCertStatus } = require('./helpers');
+const {
+  apiError, today, daysFromToday, normalizeCertRecert, normalizePassFail, calcCertStatus,
+} = require('./helpers');
+
+const LIST_SELECT = `SELECT t.*, e.full_name AS employee_name, e.employee_id AS emp_code,
+  e.factory AS factory, e.line AS line, e.team AS team
+  FROM trainings t JOIN employees e ON e.id = t.employee_id`;
+
+function serializeTraining(row) {
+  const exp = row.expiration_date ? String(row.expiration_date).slice(0, 10) : null;
+  return {
+    id: row.id,
+    employee_id: row.employee_id,
+    title: row.title,
+    category: row.category,
+    training_date: row.training_date ? String(row.training_date).slice(0, 10) : null,
+    trainer: row.trainer,
+    validity_months: row.validity_months,
+    validity_days: row.validity_days,
+    expiration_date: exp,
+    process_classification: row.process_classification,
+    remarks: row.remarks,
+    worker_line_status: row.worker_line_status,
+    cert_recert: normalizeCertRecert(row.cert_recert) || row.cert_recert || '',
+    pass_fail: normalizePassFail(row.pass_fail) || row.pass_fail || '',
+    take: row.take,
+    employee_name: row.employee_name,
+    emp_code: row.emp_code,
+    factory: row.factory,
+    line: row.line,
+    team: row.team,
+  };
+}
+
+async function trainings(params = {}) {
+  const pool = getPool();
+  const where = ['t.is_archived = 0', "e.status = 'active'"];
+  const vals = [];
+
+  if (params.factory) { where.push('e.factory = ?'); vals.push(params.factory); }
+  if (params.line) { where.push('e.line LIKE ?'); vals.push(`%${params.line}%`); }
+  if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
+  if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
+  if (params.cert_recert) {
+    const cert = normalizeCertRecert(params.cert_recert);
+    if (cert) { where.push('t.cert_recert = ?'); vals.push(cert); }
+  }
+  if (params.pass_fail) {
+    const passFail = normalizePassFail(params.pass_fail);
+    if (passFail) { where.push('t.pass_fail = ?'); vals.push(passFail); }
+  }
+  if (params.take) { where.push('t.take = ?'); vals.push(parseInt(params.take, 10)); }
+  if (params.date_from) { where.push('t.training_date >= ?'); vals.push(params.date_from); }
+  if (params.date_to) { where.push('t.training_date <= ?'); vals.push(params.date_to); }
+  if (params.expiry_from) { where.push('t.expiration_date IS NOT NULL AND t.expiration_date >= ?'); vals.push(params.expiry_from); }
+  if (params.expiry_to) { where.push('t.expiration_date IS NOT NULL AND t.expiration_date <= ?'); vals.push(params.expiry_to); }
+  if (params.search) {
+    const term = String(params.search).trim();
+    if (term) {
+      where.push(`(
+        e.full_name LIKE ? OR e.last_name LIKE ? OR e.first_name LIKE ?
+        OR e.employee_id LIKE ? OR t.title LIKE ? OR e.line LIKE ?
+      )`);
+      const like = `%${term}%`;
+      vals.push(like, like, like, like, like, like);
+    }
+  }
+
+  const current = today();
+  const in10 = daysFromToday(10);
+  if (params.expired === 'true') {
+    where.push('t.expiration_date IS NOT NULL AND t.expiration_date < ?');
+    vals.push(current);
+  } else if (params.expiring_soon === 'true') {
+    where.push('t.expiration_date IS NOT NULL AND t.expiration_date >= ? AND t.expiration_date <= ?');
+    vals.push(current, in10);
+  }
+
+  const [rows] = await pool.query(
+    `${LIST_SELECT} WHERE ${where.join(' AND ')} ORDER BY t.training_date DESC, t.id DESC`,
+    vals,
+  );
+  return rows.map(serializeTraining);
+}
+
+async function filters() {
+  const pool = getPool();
+  const [l] = await pool.query(
+    "SELECT DISTINCT line FROM employees WHERE status = 'active' AND line <> '' ORDER BY line",
+  );
+  return {
+    lines: l.map((r) => r.line),
+  };
+}
 
 async function employees(params = {}) {
   const pool = getPool();
@@ -219,4 +312,4 @@ async function exportDirectory() {
   return { employees, trainings };
 }
 
-module.exports = { employees, trainingTitles, employeeTrainings, exportDirectory };
+module.exports = { employees, trainings, filters, trainingTitles, employeeTrainings, exportDirectory };

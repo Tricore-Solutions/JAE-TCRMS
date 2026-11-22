@@ -38,6 +38,8 @@ urlpatterns = [
     path('reports/by-category-per-month', reports.by_category_per_month),
 
     path('public/employees', public.public_employees),
+    path('public/trainings', public.public_trainings),
+    path('public/filters', public.public_filters),
     path('public/employees/<int:pk>/trainings', public.public_employee_trainings),
     path('public/training-titles', public.public_training_titles),
 ]

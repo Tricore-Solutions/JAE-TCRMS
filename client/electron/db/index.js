@@ -134,6 +134,8 @@ const handlers = {
 
   // public / viewer
   'public.employees': (p) => publicApi().employees(p),
+  'public.trainings': (p) => publicApi().trainings(p),
+  'public.filters': () => publicApi().filters(),
   'public.trainingTitles': () => publicApi().trainingTitles(),
   'public.employeeTrainings': (p) => publicApi().employeeTrainings(p),
   'public.exportDirectory': () => publicApi().exportDirectory(),

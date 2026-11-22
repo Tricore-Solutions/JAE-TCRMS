@@ -139,6 +139,8 @@ export const reportsApi = {
 // ---- Public (no auth) -------------------------------------------------------
 export const publicApi = {
   employees: (params) => request('public.employees', params || {}),
+  trainings: (params) => request('public.trainings', params || {}),
+  filters: () => request('public.filters'),
   employeeTrainings: (id, params) => request('public.employeeTrainings', { id, ...(params || {}) }),
   trainingTitles: () => request('public.trainingTitles'),
   exportDirectory: () => request('public.exportDirectory'),

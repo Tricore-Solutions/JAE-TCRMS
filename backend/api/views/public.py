@@ -6,7 +6,94 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from api.models import Employee, Training
-from api.utils import today
+from api.serializers import TrainingListSerializer
+from api.utils import days_from_today, today
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_trainings(request):
+    """Public read-only training records list with the same filters as staff Training Records."""
+    qs = Training.objects.select_related('employee').filter(
+        is_archived=False,
+        employee__status='active',
+    )
+
+    factory = request.query_params.get('factory')
+    line = request.query_params.get('line')
+    category = request.query_params.get('category')
+    title = request.query_params.get('title')
+    take = request.query_params.get('take')
+    date_from = request.query_params.get('date_from')
+    date_to = request.query_params.get('date_to')
+    expiry_from = request.query_params.get('expiry_from')
+    expiry_to = request.query_params.get('expiry_to')
+    search = request.query_params.get('search')
+
+    if factory:
+        qs = qs.filter(employee__factory=factory)
+    if line:
+        qs = qs.filter(employee__line__icontains=line)
+    if category:
+        qs = qs.filter(category=category)
+    if title:
+        qs = qs.filter(title__icontains=title)
+    if take:
+        qs = qs.filter(take=int(take))
+    if date_from:
+        qs = qs.filter(training_date__gte=date_from)
+    if date_to:
+        qs = qs.filter(training_date__lte=date_to)
+    if expiry_from:
+        qs = qs.filter(expiration_date__isnull=False, expiration_date__gte=expiry_from)
+    if expiry_to:
+        qs = qs.filter(expiration_date__isnull=False, expiration_date__lte=expiry_to)
+    if search:
+        qs = qs.filter(
+            Q(employee__full_name__icontains=search)
+            | Q(employee__employee_id__icontains=search)
+            | Q(title__icontains=search)
+            | Q(employee__line__icontains=search)
+        )
+
+    current = today()
+    in10 = days_from_today(10)
+    if request.query_params.get('expired') == 'true':
+        qs = qs.filter(expiration_date__isnull=False, expiration_date__lt=current)
+    elif request.query_params.get('expiring_soon') == 'true':
+        qs = qs.filter(
+            expiration_date__isnull=False,
+            expiration_date__gte=current,
+            expiration_date__lte=in10,
+        )
+
+    # Optional Electron-only fields when present on the model / DB
+    cert_recert = request.query_params.get('cert_recert')
+    pass_fail = request.query_params.get('pass_fail')
+    if cert_recert and hasattr(Training, 'cert_recert'):
+        qs = qs.filter(cert_recert=cert_recert)
+    if pass_fail and hasattr(Training, 'pass_fail'):
+        qs = qs.filter(pass_fail=pass_fail)
+
+    return Response(
+        TrainingListSerializer(
+            qs.order_by('-training_date', '-id'),
+            many=True,
+        ).data
+    )
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def public_filters(request):
+    lines = list(
+        Employee.objects.filter(status='active')
+        .exclude(line='')
+        .values_list('line', flat=True)
+        .distinct()
+        .order_by('line')
+    )
+    return Response({'lines': lines})
 
 
 @api_view(['GET'])
