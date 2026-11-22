@@ -125,14 +125,32 @@ function parseTrainingValidity(data, defaultMonths = 12) {
   return { validity_months: Number(defaultMonths), validity_days: null };
 }
 
+function compactKey(value) {
+  return String(value == null ? '' : value).trim().toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
 function normalizeCertRecert(value) {
-  const text = String(value == null ? '' : value).trim().toUpperCase().replace(/[\s-]+/g, '');
-  if (text === 'RECERT' || text === 'UNCERT' || text === 'UN') return 'RE-CERT';
-  return 'CERT';
+  const text = compactKey(value);
+  if (!text) return null;
+  if (['recert', 'uncert', 'un', 'recertification', 'recertified'].includes(text)) return 'RE-CERT';
+  if (['cert', 'c', 'certificate', 'certification', 'certified'].includes(text)) return 'CERT';
+  return null;
+}
+
+function normalizePassFail(value) {
+  const text = compactKey(value);
+  if (!text) return null;
+  if (['failed', 'fail', 'f'].includes(text)) return 'Failed';
+  if (['passed', 'pass', 'p', 'ok'].includes(text)) return 'Passed';
+  return null;
 }
 
 function normalizeRemarks(value) {
-  return value === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+  const text = compactKey(value);
+  if (!text) return null;
+  if (text === 'inactive') return 'INACTIVE';
+  if (text === 'active') return 'ACTIVE';
+  return null;
 }
 
 function calcCertStatus({ remarks, expiration_date: expirationDate } = {}, current = today()) {
@@ -158,7 +176,9 @@ module.exports = {
   calcExpiration,
   parseTrainingValidity,
   MONTH_NAMES_SHORT,
+  compactKey,
   normalizeCertRecert,
+  normalizePassFail,
   normalizeRemarks,
   calcCertStatus,
 };

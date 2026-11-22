@@ -72,7 +72,10 @@ const emptyForm = {
 };
 
 function certRecertLabel(value) {
-  return value === 'RE-CERT' ? 'RE-CERT' : 'CERT';
+  if (!value) return '';
+  if (value === 'RE-CERT') return 'RE-CERT';
+  if (value === 'CERT') return 'CERT';
+  return '';
 }
 
 function buildFilterParams({ search, searchMode, filterFactory, filterLine, filterCategory, filterStatus, filterCertRecert, filterPassFail, filterTake, filterDateFrom, filterDateTo, filterExpiryFrom, filterExpiryTo }) {
@@ -196,7 +199,7 @@ export default function Training() {
       validity_option: recordToValidityOption(record),
       process_classification: record.process_classification,
       remarks: record.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
-      cert_recert: certRecertLabel(record.cert_recert),
+      cert_recert: certRecertLabel(record.cert_recert) || 'CERT',
       pass_fail: record.pass_fail === 'Failed' ? 'Failed' : 'Passed',
       take: record.take || 1,
     });
@@ -309,8 +312,8 @@ export default function Training() {
         'Trainer': r.trainer || '',
         'Expiration': r.expiration_date ? formatDate(r.expiration_date, '') : 'No expiry',
         'CERT/RE-CERT': certRecertLabel(r.cert_recert),
-        'Passed/Failed': r.pass_fail === 'Failed' ? 'Failed' : 'Passed',
-        'Remarks': r.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        'Passed/Failed': r.pass_fail === 'Failed' ? 'Failed' : r.pass_fail === 'Passed' ? 'Passed' : '',
+        'Remarks': r.remarks === 'INACTIVE' ? 'INACTIVE' : r.remarks === 'ACTIVE' ? 'ACTIVE' : '',
       }));
       exportJsonToXLSX(rows, 'Training Records', `JAE-TRMS-Training-Report-${today}.xlsx`);
       toast(`Exported ${rows.length} records to Excel.`, 'success');
@@ -476,6 +479,7 @@ export default function Training() {
     }},
     { key: 'cert_recert', label: 'CERT/RE-CERT', className: 'w-28 max-w-28 px-2', render: (v) => {
       const label = certRecertLabel(v);
+      if (!label) return <span className="text-gray-400">—</span>;
       return (
         <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
           label === 'CERT'
@@ -487,7 +491,8 @@ export default function Training() {
       );
     }},
     { key: 'pass_fail', label: 'Passed/Failed', className: 'w-28 max-w-28 px-2', render: (v) => {
-      const label = v === 'Failed' ? 'Failed' : 'Passed';
+      const label = v === 'Failed' ? 'Failed' : v === 'Passed' ? 'Passed' : '';
+      if (!label) return <span className="text-gray-400">—</span>;
       return (
         <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
           label === 'Passed'
@@ -499,8 +504,9 @@ export default function Training() {
       );
     }},
     { key: 'remarks', label: 'Remarks', className: 'w-32 max-w-32 px-2', sortable: false, render: (v, row) => {
-      const value = v === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE';
+      const value = v === 'INACTIVE' ? 'INACTIVE' : v === 'ACTIVE' ? 'ACTIVE' : '';
       if (!canEdit) {
+        if (!value) return <span className="text-gray-400">—</span>;
         return (
           <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
             value === 'ACTIVE'
@@ -519,9 +525,12 @@ export default function Training() {
           className={`w-full text-xs font-medium rounded-lg border px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-[#1D72B8] cursor-pointer ${
             value === 'ACTIVE'
               ? 'bg-green-50 text-green-700 border-green-200'
-              : 'bg-gray-50 text-gray-600 border-gray-200'
+              : value === 'INACTIVE'
+                ? 'bg-gray-50 text-gray-600 border-gray-200'
+                : 'bg-white text-gray-500 border-gray-200'
           }`}
         >
+          {!value && <option value="">—</option>}
           {REMARKS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
       );
@@ -930,10 +939,10 @@ export default function Training() {
               { label: 'Expiration Date', value: formatDate(selected.expiration_date) },
               { label: 'Status', value: <StatusBadge status={getCertStatus(selected.expiration_date, selected.remarks)} /> },
               { label: 'Process Classification', value: selected.process_classification || '—' },
-              { label: 'CERT/RE-CERT', value: certRecertLabel(selected.cert_recert) },
-              { label: 'Passed/Failed', value: selected.pass_fail === 'Failed' ? 'Failed' : 'Passed' },
+              { label: 'CERT/RE-CERT', value: certRecertLabel(selected.cert_recert) || '—' },
+              { label: 'Passed/Failed', value: selected.pass_fail === 'Failed' ? 'Failed' : selected.pass_fail === 'Passed' ? 'Passed' : '—' },
               { label: 'Take', value: TAKE_OPTIONS.find(o => o.value === selected.take)?.label || `${selected.take || 1}st Take` },
-              { label: 'Remarks', value: selected.remarks === 'INACTIVE' ? 'INACTIVE' : (selected.remarks === 'ACTIVE' || !selected.remarks ? 'ACTIVE' : selected.remarks) },
+              { label: 'Remarks', value: selected.remarks === 'INACTIVE' ? 'INACTIVE' : selected.remarks === 'ACTIVE' ? 'ACTIVE' : '—' },
             ].map(({ label, value }) => (
               <div key={label} className="flex justify-between gap-4 py-2 border-b border-gray-200">
                 <dt className="text-sm text-gray-500 flex-shrink-0">{label}</dt>

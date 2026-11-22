@@ -2,7 +2,10 @@
 
 const { getPool } = require('./pool');
 const { requireAuth } = require('./auth');
-const { today, daysFromToday, userDisplayName, formatAuditDate, MONTH_NAMES_SHORT, normalizeCertRecert } = require('./helpers');
+const {
+  today, daysFromToday, userDisplayName, formatAuditDate, MONTH_NAMES_SHORT,
+  normalizeCertRecert, normalizePassFail,
+} = require('./helpers');
 
 async function scalar(pool, sql, vals = []) {
   const [rows] = await pool.query(sql, vals);
@@ -55,32 +58,42 @@ async function overview() {
   };
 }
 
+const OFFICIAL_CATEGORIES = [
+  'Orientation',
+  'Process Certification',
+  'Inspection Certification',
+  'New Employees Training',
+  'Taping Certification',
+  'Technician Basic Training',
+  'Measuring Certification',
+  "Leader's Training",
+  'Technician Specialized Training',
+];
+
+function canonicalCategory(value) {
+  const lower = String(value || '').trim().toLowerCase();
+  return OFFICIAL_CATEGORIES.find((c) => c.toLowerCase() === lower) || null;
+}
+
 async function byCategory() {
   requireAuth();
   const pool = getPool();
-  const official = [
-    'Orientation',
-    'Process Certification',
-    'Inspection Certification',
-    'New Employees Training',
-    'Taping Certification',
-    'Technician Basic Training',
-    'Measuring Certification',
-    "Leader's Training",
-    'Technician Specialized Training',
-  ];
+  const lowerOfficial = OFFICIAL_CATEGORIES.map((c) => c.toLowerCase());
   const [rows] = await pool.query(
     `SELECT category, COUNT(*) AS count
      FROM trainings
-     WHERE is_archived = 0 AND category IN (?)
+     WHERE is_archived = 0 AND LOWER(category) IN (?)
      GROUP BY category
      ORDER BY count DESC`,
-    [official]
+    [lowerOfficial]
   );
-  const countByCategory = Object.fromEntries(
-    rows.map((r) => [r.category, Number(r.count) || 0])
-  );
-  return official
+  const countByCategory = {};
+  for (const row of rows) {
+    const category = canonicalCategory(row.category);
+    if (!category) continue;
+    countByCategory[category] = (countByCategory[category] || 0) + (Number(row.count) || 0);
+  }
+  return OFFICIAL_CATEGORIES
     .map((category) => ({ category, count: countByCategory[category] || 0 }))
     .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category));
 }
@@ -221,8 +234,14 @@ async function exportTrainings(params = {}) {
   if (params.line) { where.push('e.line LIKE ?'); vals.push(`%${params.line}%`); }
   if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
   if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
-  if (params.cert_recert) { where.push('t.cert_recert = ?'); vals.push(normalizeCertRecert(params.cert_recert)); }
-  if (params.pass_fail) { where.push('t.pass_fail = ?'); vals.push(params.pass_fail === 'Failed' ? 'Failed' : 'Passed'); }
+  if (params.cert_recert) {
+    const cert = normalizeCertRecert(params.cert_recert);
+    if (cert) { where.push('t.cert_recert = ?'); vals.push(cert); }
+  }
+  if (params.pass_fail) {
+    const passFail = normalizePassFail(params.pass_fail);
+    if (passFail) { where.push('t.pass_fail = ?'); vals.push(passFail); }
+  }
   if (params.take) { where.push('t.take = ?'); vals.push(parseInt(params.take, 10)); }
   if (params.training_date) { where.push('t.training_date = ?'); vals.push(params.training_date); }
   if (params.date_from) { where.push('t.training_date >= ?'); vals.push(params.date_from); }
@@ -269,8 +288,8 @@ async function exportTrainings(params = {}) {
     validity_days: t.validity_days,
     expiration_date: t.expiration_date ? String(t.expiration_date).slice(0, 10) : null,
     process_classification: t.process_classification,
-    cert_recert: normalizeCertRecert(t.cert_recert),
-    pass_fail: t.pass_fail === 'Failed' ? 'Failed' : 'Passed',
+    cert_recert: normalizeCertRecert(t.cert_recert) || t.cert_recert || '',
+    pass_fail: normalizePassFail(t.pass_fail) || t.pass_fail || '',
     take: t.take,
     remarks: t.remarks,
   }));
@@ -314,40 +333,31 @@ async function takesPerMonth() {
 async function byCategoryPerMonth() {
   requireAuth();
   const pool = getPool();
-  const official = [
-    'Orientation',
-    'Process Certification',
-    'Inspection Certification',
-    'New Employees Training',
-    'Taping Certification',
-    'Technician Basic Training',
-    'Measuring Certification',
-    "Leader's Training",
-    'Technician Specialized Training',
-  ];
+  const lowerOfficial = OFFICIAL_CATEGORIES.map((c) => c.toLowerCase());
   const [rows] = await pool.query(
     `SELECT YEAR(training_date) AS year, MONTH(training_date) AS month_num, category, COUNT(*) AS count
      FROM trainings
-     WHERE is_archived = 0 AND category <> '' AND category IN (?)
+     WHERE is_archived = 0 AND category <> '' AND LOWER(category) IN (?)
      GROUP BY year, month_num, category
      ORDER BY year, month_num, category`,
-    [official]
+    [lowerOfficial]
   );
 
   const monthMap = {};
   const monthOrder = [];
 
   for (const row of rows) {
-    if (!row.year || !row.month_num || !row.category) continue;
+    const category = canonicalCategory(row.category);
+    if (!row.year || !row.month_num || !category) continue;
     const label = `${MONTH_NAMES_SHORT[row.month_num - 1]} ${row.year}`;
     if (!(label in monthMap)) {
       monthMap[label] = {};
       monthOrder.push(label);
     }
-    monthMap[label][row.category] = Number(row.count) || 0;
+    monthMap[label][category] = (monthMap[label][category] || 0) + (Number(row.count) || 0);
   }
 
-  const categories = official.slice();
+  const categories = OFFICIAL_CATEGORIES.slice();
   const data = {};
   for (const month of monthOrder) {
     data[month] = {};

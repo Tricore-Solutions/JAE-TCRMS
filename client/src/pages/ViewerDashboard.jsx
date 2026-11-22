@@ -46,7 +46,10 @@ function getExpirationTextClass(expirationDate, remarks) {
 }
 
 function certRecertLabel(value) {
-  return value === 'RE-CERT' ? 'RE-CERT' : 'CERT';
+  if (!value) return '';
+  if (value === 'RE-CERT') return 'RE-CERT';
+  if (value === 'CERT') return 'CERT';
+  return '';
 }
 
 function certStatusLabel(status) {

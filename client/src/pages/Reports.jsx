@@ -572,7 +572,9 @@ export default function Reports() {
   const officialByCategory = useMemo(
     () => CATEGORIES
       .map(category => {
-        const match = byCategory.find(row => row.category === category);
+        const match = byCategory.find(
+          row => String(row.category || '').toLowerCase() === category.toLowerCase(),
+        );
         return { category, count: Number(match?.count) || 0 };
       })
       .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category)),
@@ -694,7 +696,9 @@ export default function Reports() {
       setByCategoryPerMonth(reportData.byCategoryPerMonth);
 
       const pdfCategory = CATEGORIES.map(category => {
-        const match = reportData.byCategory.find(row => row.category === category);
+        const match = reportData.byCategory.find(
+          row => String(row.category || '').toLowerCase() === category.toLowerCase(),
+        );
         return { category, count: Number(match?.count) || 0 };
       });
       const pdfFactory = reportData.byFactory;

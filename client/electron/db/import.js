@@ -4,7 +4,10 @@ const XLSX = require('xlsx');
 const { getPool } = require('./pool');
 const { logAudit } = require('./audit');
 const { requireRole } = require('./auth');
-const { apiError, calcExpiration, normalizeCertRecert } = require('./helpers');
+const {
+  apiError, calcExpiration, compactKey,
+  normalizeCertRecert, normalizePassFail, normalizeRemarks,
+} = require('./helpers');
 
 const HEADER_ALIASES = {
   'id no.': 'employee_id',
@@ -30,20 +33,58 @@ const HEADER_ALIASES = {
   'factory (1st / 2nd)': 'factory',
   'factory': 'factory',
   'cert/recert': 'cert_recert',
+  'cert/re-cert': 'cert_recert',
   'cert/un cert': 'cert_recert',
   'cert/uncert': 'cert_recert',
   'passed/failed': 'pass_fail',
+  'pass/fail': 'pass_fail',
 };
 
-const CLASSIFICATION_MAP = {
-  'SENSING': 'Sensing',
-  'NON SENSING': 'Non-sensing',
-  'NON-SENSING': 'Non-sensing',
-  'NONSENSING': 'Non-sensing',
+const OFFICIAL_CATEGORIES = [
+  'Orientation',
+  'Process Certification',
+  'Inspection Certification',
+  'New Employees Training',
+  'Taping Certification',
+  'Technician Basic Training',
+  'Measuring Certification',
+  "Leader's Training",
+  'Technician Specialized Training',
+];
+
+const PROCESS_CLASSIFICATIONS = [
+  'Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing',
+];
+
+const FACTORIES = ['1ST', '2ND'];
+
+const EMPLOYMENT_STATUSES = [
+  'FAMSI - Proby',
+  'FAMSI - Reg',
+  'MDHII - Proby',
+  'MDHII - Reg',
+  'Regular - JAE',
+];
+
+const CLASSIFICATION_ALIASES = {
+  sensing: 'Sensing',
+  nonsensing: 'Non-sensing',
+};
+
+const FACTORY_ALIASES = {
+  '1': '1ST',
+  first: '1ST',
+  '1stfactory': '1ST',
+  factory1: '1ST',
+  '2': '2ND',
+  second: '2ND',
+  '2ndfactory': '2ND',
+  factory2: '2ND',
 };
 
 const TAKE_RE = /(\d+)/;
-const VALIDITY_RE = /^\s*([\d.]+)\s*(year|years|yr|yrs|month|months|mo|mos)?\s*$/i;
+const VALIDITY_DAYS_RE = /^\s*([\d.]+)\s*(day|days|d|week|weeks|wk|wks)\s*$/i;
+const VALIDITY_MONTHS_RE = /^\s*([\d.]+)\s*(year|years|yr|yrs|month|months|mo|mos)?\s*$/i;
 
 function normHeader(value) {
   return String(value == null ? '' : value).trim().toLowerCase().replace(/\s+/g, ' ');
@@ -107,48 +148,102 @@ function parseFullName(fullName) {
   return [last, first, mi, fullName];
 }
 
+/** Match a cell to a known option (case/punctuation-insensitive). Unknown spelling -> null. */
+function matchOption(value, options, aliases = {}) {
+  const raw = cellStr(value);
+  if (!raw) return null;
+  const key = compactKey(raw);
+  if (Object.prototype.hasOwnProperty.call(aliases, key)) return aliases[key];
+  const hit = options.find((opt) => compactKey(opt) === key);
+  return hit || null;
+}
+
+const TAKE_WORD_ALIASES = {
+  first: 1,
+  '1st': 1,
+  second: 2,
+  '2nd': 2,
+  third: 3,
+  '3rd': 3,
+  fourth: 4,
+  '4th': 4,
+  fifth: 5,
+  '5th': 5,
+};
+
 function parseTake(value) {
-  const text = cellStr(value).toUpperCase();
+  const text = cellStr(value);
   if (!text) return 1;
   const match = TAKE_RE.exec(text);
   if (match) {
     const take = parseInt(match[1], 10);
-    return take > 0 ? take : 1;
+    return take > 0 ? take : null;
   }
-  return 1;
+  const key = compactKey(text.replace(/take/gi, ''));
+  if (Object.prototype.hasOwnProperty.call(TAKE_WORD_ALIASES, key)) {
+    return TAKE_WORD_ALIASES[key];
+  }
+  return null;
+}
+
+function parseValidity(value) {
+  const text = cellStr(value);
+  if (!text) return { months: null, days: null };
+
+  const daysMatch = VALIDITY_DAYS_RE.exec(text);
+  if (daysMatch) {
+    let amount = parseFloat(daysMatch[1]);
+    const unit = daysMatch[2].toLowerCase();
+    if (unit.startsWith('w')) amount *= 7;
+    if (!Number.isFinite(amount) || amount <= 0) return { months: null, days: null };
+    return { months: null, days: Math.round(amount) };
+  }
+
+  const monthsMatch = VALIDITY_MONTHS_RE.exec(text);
+  if (!monthsMatch) return { months: null, days: null };
+  let amount = parseFloat(monthsMatch[1]);
+  const unit = (monthsMatch[2] || 'months').toLowerCase();
+  if (unit.startsWith('y')) amount *= 12;
+  if (!Number.isFinite(amount) || amount <= 0) return { months: null, days: null };
+  return { months: amount, days: null };
 }
 
 function parseValidityMonths(value) {
-  const text = cellStr(value);
-  if (!text) return null;
-  const match = VALIDITY_RE.exec(text);
-  if (!match) return null;
-  let amount = parseFloat(match[1]);
-  const unit = (match[2] || 'months').toLowerCase();
-  if (unit.startsWith('y')) amount *= 12;
-  return Number.isFinite(amount) ? amount : null;
+  return parseValidity(value).months;
 }
 
 function mapClassification(value) {
-  const raw = cellStr(value);
-  if (!raw) return '';
-  const mapped = CLASSIFICATION_MAP[raw.toUpperCase()];
-  if (mapped) return mapped;
-  for (const option of ['Beginner', 'Basic', 'Expert', 'Advanced', 'Non-sensing', 'Sensing']) {
-    if (raw.toLowerCase() === option.toLowerCase()) return option;
-  }
-  return raw;
+  return matchOption(value, PROCESS_CLASSIFICATIONS, CLASSIFICATION_ALIASES) || '';
+}
+
+function mapCategory(value) {
+  return matchOption(value, OFFICIAL_CATEGORIES) || '';
+}
+
+function mapFactory(value) {
+  return matchOption(value, FACTORIES, FACTORY_ALIASES) || '';
+}
+
+function mapEmploymentStatus(value) {
+  return matchOption(value, EMPLOYMENT_STATUSES) || '';
 }
 
 function parseCertRecert(value) {
-  return normalizeCertRecert(value);
+  const raw = cellStr(value);
+  if (!raw) return 'CERT'; // blank -> system default
+  return normalizeCertRecert(raw); // unrecognized spelling -> null
 }
 
 function parsePassFail(value) {
-  const text = cellStr(value).toUpperCase().replace(/[\s-]+/g, '');
-  if (!text) return 'Passed';
-  if (text === 'FAILED' || text === 'FAIL' || text === 'F') return 'Failed';
-  return 'Passed';
+  const raw = cellStr(value);
+  if (!raw) return 'Passed';
+  return normalizePassFail(raw);
+}
+
+function parseRemarks(value) {
+  const raw = cellStr(value);
+  if (!raw) return 'ACTIVE';
+  return normalizeRemarks(raw);
 }
 
 function buildTrainingPayload(item, employeeDbId, user) {
@@ -156,32 +251,34 @@ function buildTrainingPayload(item, employeeDbId, user) {
   const trainingDate = parseExcelDate(item.training_date);
   const take = parseTake(item.take);
 
-  let validityMonths = parseValidityMonths(item.validity);
+  const validity = parseValidity(item.validity);
+  let validityMonths = validity.months;
+  let validityDays = validity.days;
   let expirationDate = parseExcelDate(item.expiration_date);
-  if (expirationDate === null && validityMonths !== null) {
-    expirationDate = calcExpiration(trainingDate, validityMonths, null);
+  if (expirationDate === null && (validityMonths !== null || validityDays !== null)) {
+    expirationDate = calcExpiration(trainingDate, validityMonths, validityDays);
   }
-  if (validityMonths === null && expirationDate === null) {
+  // Blank validity + blank expiration -> default 12 months. Unrecognized validity stays null.
+  if (validityMonths === null && validityDays === null && expirationDate === null && !cellStr(item.validity)) {
     validityMonths = 12;
     expirationDate = calcExpiration(trainingDate, 12, null);
   }
 
-  const remarksRaw = cellStr(item.remarks);
   return {
     employee_id: employeeDbId,
     title,
-    category: cellStr(item.category),
+    category: mapCategory(item.category),
     training_date: trainingDate,
     trainer: cellStr(item.trainer),
     validity_months: validityMonths,
-    validity_days: null,
+    validity_days: validityDays,
     expiration_date: expirationDate,
     process_classification: mapClassification(item.process_classification),
-    remarks: remarksRaw === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+    remarks: parseRemarks(item.remarks) || '',
     worker_line_status: 'Floating',
-    cert_recert: parseCertRecert(item.cert_recert),
-    pass_fail: parsePassFail(item.pass_fail),
-    take,
+    cert_recert: parseCertRecert(item.cert_recert) || '',
+    pass_fail: parsePassFail(item.pass_fail) || '',
+    take: take == null ? 1 : take,
     created_by: user && user.id != null ? user.id : null,
   };
 }
@@ -261,10 +358,10 @@ async function importTrainingRecords(bytes, user) {
       first_name: firstName || empCode,
       middle_initial: middleInitial,
       full_name: normalizedName,
-      factory: cellStr(item.factory),
+      factory: mapFactory(item.factory),
       line: cellStr(item.line),
       team: cellStr(item.team),
-      employment_status: cellStr(item.employment_status),
+      employment_status: mapEmploymentStatus(item.employment_status),
       hire_date: parseExcelDate(item.hire_date),
       status: 'active',
     });

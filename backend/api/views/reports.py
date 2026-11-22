@@ -1,5 +1,5 @@
 from django.db.models import Count, Q
-from django.db.models.functions import ExtractMonth, ExtractYear
+from django.db.models.functions import ExtractMonth, ExtractYear, Lower
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -7,6 +7,19 @@ from rest_framework.response import Response
 from api.models import AuditLog, Employee, Training, User
 from api.serializers import AuditLogSerializer
 from api.utils import days_from_today, today, user_display_name
+
+OFFICIAL_CATEGORIES = [
+    'Orientation',
+    'Process Certification',
+    'Inspection Certification',
+    'New Employees Training',
+    'Taping Certification',
+    'Technician Basic Training',
+    'Measuring Certification',
+    "Leader's Training",
+    'Technician Specialized Training',
+]
+OFFICIAL_CATEGORY_BY_LOWER = {c.lower(): c for c in OFFICIAL_CATEGORIES}
 
 
 @api_view(['GET'])
@@ -63,26 +76,19 @@ def overview(request):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def by_category(request):
-    OFFICIAL_CATEGORIES = [
-        'Orientation',
-        'Process Certification',
-        'Inspection Certification',
-        'New Employees Training',
-        'Taping Certification',
-        'Technician Basic Training',
-        'Measuring Certification',
-        "Leader's Training",
-        'Technician Specialized Training',
-    ]
     rows = (
-        Training.objects.filter(is_archived=False, category__in=OFFICIAL_CATEGORIES)
-        .values('category')
+        Training.objects.filter(is_archived=False)
+        .exclude(category='')
+        .annotate(category_lower=Lower('category'))
+        .filter(category_lower__in=list(OFFICIAL_CATEGORY_BY_LOWER.keys()))
+        .values('category_lower')
         .annotate(count=Count('id'))
         .order_by('-count')
     )
     count_by_category = {
-        row['category']: int(row['count'] or 0)
+        OFFICIAL_CATEGORY_BY_LOWER[row['category_lower']]: int(row['count'] or 0)
         for row in rows
+        if row['category_lower'] in OFFICIAL_CATEGORY_BY_LOWER
     }
     return Response([
         {'category': category, 'count': count_by_category.get(category, 0)}
@@ -339,29 +345,20 @@ def by_category_per_month(request):
     """Returns training counts grouped by month and category."""
     MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
                    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-    OFFICIAL_CATEGORIES = [
-        'Orientation',
-        'Process Certification',
-        'Inspection Certification',
-        'New Employees Training',
-        'Taping Certification',
-        'Technician Basic Training',
-        'Measuring Certification',
-        "Leader's Training",
-        'Technician Specialized Training',
-    ]
 
     rows = (
         Training.objects
-        .filter(is_archived=False, category__in=OFFICIAL_CATEGORIES)
+        .filter(is_archived=False)
         .exclude(category='')
         .annotate(
             year=ExtractYear('training_date'),
             month_num=ExtractMonth('training_date'),
+            category_lower=Lower('category'),
         )
-        .values('year', 'month_num', 'category')
+        .filter(category_lower__in=list(OFFICIAL_CATEGORY_BY_LOWER.keys()))
+        .values('year', 'month_num', 'category_lower')
         .annotate(count=Count('id'))
-        .order_by('year', 'month_num', 'category')
+        .order_by('year', 'month_num', 'category_lower')
     )
 
     from collections import defaultdict
@@ -369,12 +366,13 @@ def by_category_per_month(request):
     month_order = []
 
     for row in rows:
-        if not row['year'] or not row['month_num'] or not row['category']:
+        canonical = OFFICIAL_CATEGORY_BY_LOWER.get(row['category_lower'] or '')
+        if not row['year'] or not row['month_num'] or not canonical:
             continue
         label = MONTH_NAMES[row['month_num'] - 1] + ' ' + str(row['year'])
         if label not in month_map:
             month_order.append(label)
-        month_map[label][row['category']] = int(row['count'] or 0)
+        month_map[label][canonical] = month_map[label].get(canonical, 0) + int(row['count'] or 0)
 
     category_list = list(OFFICIAL_CATEGORIES)
 

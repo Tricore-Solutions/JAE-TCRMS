@@ -3,11 +3,10 @@
 const { getPool, ensureSchemaReady } = require('./pool');
 const { logAudit } = require('./audit');
 const { requireAuth, requireRole } = require('./auth');
-const { apiError, dt, today, daysFromToday, calcExpiration, parseTrainingValidity, normalizeCertRecert } = require('./helpers');
-
-function normalizePassFail(value) {
-  return value === 'Failed' ? 'Failed' : 'Passed';
-}
+const {
+  apiError, dt, today, daysFromToday, calcExpiration, parseTrainingValidity,
+  normalizeCertRecert, normalizePassFail, normalizeRemarks,
+} = require('./helpers');
 
 function serializeDetail(row) {
   return {
@@ -23,8 +22,8 @@ function serializeDetail(row) {
     process_classification: row.process_classification,
     remarks: row.remarks,
     worker_line_status: row.worker_line_status,
-    cert_recert: normalizeCertRecert(row.cert_recert),
-    pass_fail: normalizePassFail(row.pass_fail),
+    cert_recert: normalizeCertRecert(row.cert_recert) || row.cert_recert || '',
+    pass_fail: normalizePassFail(row.pass_fail) || row.pass_fail || '',
     take: row.take,
     created_by: row.created_by,
     created_at: dt(row.created_at),
@@ -72,8 +71,14 @@ async function list(params = {}) {
   if (params.category) { where.push('t.category = ?'); vals.push(params.category); }
   if (params.title) { where.push('t.title LIKE ?'); vals.push(`%${params.title}%`); }
   if (params.worker_line_status) { where.push('t.worker_line_status = ?'); vals.push(params.worker_line_status); }
-  if (params.cert_recert) { where.push('t.cert_recert = ?'); vals.push(normalizeCertRecert(params.cert_recert)); }
-  if (params.pass_fail) { where.push('t.pass_fail = ?'); vals.push(normalizePassFail(params.pass_fail)); }
+  if (params.cert_recert) {
+    const cert = normalizeCertRecert(params.cert_recert);
+    if (cert) { where.push('t.cert_recert = ?'); vals.push(cert); }
+  }
+  if (params.pass_fail) {
+    const passFail = normalizePassFail(params.pass_fail);
+    if (passFail) { where.push('t.pass_fail = ?'); vals.push(passFail); }
+  }
   if (params.take) { where.push('t.take = ?'); vals.push(parseInt(params.take, 10)); }
   if (params.training_date) { where.push('t.training_date = ?'); vals.push(params.training_date); }
   if (params.date_from) { where.push('t.training_date >= ?'); vals.push(params.date_from); }
@@ -214,8 +219,9 @@ async function create(data = {}) {
 
   const { validity_months, validity_days } = parseTrainingValidity(data);
   const expiration = calcExpiration(trainingDate, validity_months, validity_days);
-  const certRecert = normalizeCertRecert(data.cert_recert);
-  const passFail = normalizePassFail(data.pass_fail);
+  const certRecert = normalizeCertRecert(data.cert_recert) || 'CERT';
+  const passFail = normalizePassFail(data.pass_fail) || 'Passed';
+  const remarks = normalizeRemarks(data.remarks) || 'ACTIVE';
 
   const conn = await pool.getConnection();
   let id;
@@ -231,7 +237,7 @@ async function create(data = {}) {
       [
         employeeId, title, data.category || '', trainingDate, data.trainer || '',
         validity_months, validity_days, expiration,
-        data.process_classification || '', data.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+        data.process_classification || '', remarks,
         data.worker_line_status || 'Floating',
         certRecert,
         passFail,
@@ -286,8 +292,8 @@ async function update({ id, data } = {}) {
     expiration_date: t.expiration_date ? String(t.expiration_date).slice(0, 10) : null,
     process_classification: t.process_classification,
     worker_line_status: t.worker_line_status,
-    cert_recert: normalizeCertRecert(t.cert_recert),
-    pass_fail: normalizePassFail(t.pass_fail),
+    cert_recert: normalizeCertRecert(t.cert_recert) || t.cert_recert || '',
+    pass_fail: normalizePassFail(t.pass_fail) || t.pass_fail || '',
     take: t.take,
     remarks: t.remarks,
   });
@@ -309,15 +315,15 @@ async function update({ id, data } = {}) {
     expiration_date: calcExpiration(newDate, validity_months, validity_days),
     process_classification: 'process_classification' in data ? data.process_classification : training.process_classification,
     remarks: 'remarks' in data
-      ? (data.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE')
-      : (training.remarks === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE'),
+      ? (normalizeRemarks(data.remarks) || 'ACTIVE')
+      : (normalizeRemarks(training.remarks) || 'ACTIVE'),
     worker_line_status: 'worker_line_status' in data ? data.worker_line_status : training.worker_line_status,
     cert_recert: 'cert_recert' in data
-      ? normalizeCertRecert(data.cert_recert)
-      : normalizeCertRecert(training.cert_recert),
+      ? (normalizeCertRecert(data.cert_recert) || 'CERT')
+      : (normalizeCertRecert(training.cert_recert) || 'CERT'),
     pass_fail: 'pass_fail' in data
-      ? normalizePassFail(data.pass_fail)
-      : normalizePassFail(training.pass_fail),
+      ? (normalizePassFail(data.pass_fail) || 'Passed')
+      : (normalizePassFail(training.pass_fail) || 'Passed'),
     take: 'take' in data ? data.take : training.take,
   };
 

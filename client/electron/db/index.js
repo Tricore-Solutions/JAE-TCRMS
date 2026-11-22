@@ -11,11 +11,24 @@ const isDev = process.env.NODE_ENV === 'development';
 
 // In development, re-load mutable db modules on each call so Electron picks up
 // code changes without a full app restart (Vite HMR only refreshes the UI).
+// Also refresh shared helpers so new exports are picked up — but never clear
+// auth/pool/store (those hold the live session and DB connection).
+const HOT_RELOAD_DEPS = [
+  './helpers',
+  './trainings',
+  './reports',
+  './public',
+  './import',
+  './employees',
+  './audit',
+];
+
 function loadModule(relPath) {
   if (isDev) {
-    try {
-      delete require.cache[require.resolve(relPath)];
-    } catch (_) { /* ignore */ }
+    for (const dep of HOT_RELOAD_DEPS) {
+      try { delete require.cache[require.resolve(dep)]; } catch (_) { /* ignore */ }
+    }
+    try { delete require.cache[require.resolve(relPath)]; } catch (_) { /* ignore */ }
   }
   return require(relPath);
 }
