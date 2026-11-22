@@ -186,26 +186,52 @@ function parseTake(value) {
   return null;
 }
 
-function parseValidity(value) {
+/** Values that mean "no expiry" in Excel validity/expiration cells. */
+const NO_EXPIRY_VALIDITY_KEYS = new Set([
+  '0', '00', '000', '0.0', '0.00',
+  'na', 'none', 'null', 'nil', 'empty',
+  'noexpiry', 'noexpiration', 'noexp', 'noexpire', 'noexpirationdate', 'noexpirydate',
+  'forever', 'indefinite', 'unlimited', 'lifetime',
+  'withoutvalidity', 'novalidity', 'notapplicable',
+]);
+
+function isNoExpiryValidity(value) {
+  if (value === null || value === undefined) return true;
+  if (typeof value === 'number') return value === 0;
   const text = cellStr(value);
-  if (!text) return { months: null, days: null };
+  if (!text) return true;
+  const key = compactKey(text);
+  if (!key) return true; // "-", "--", "..."
+  return NO_EXPIRY_VALIDITY_KEYS.has(key);
+}
+
+function parseValidity(value) {
+  if (isNoExpiryValidity(value)) {
+    return { months: 0, days: null, noExpiry: true };
+  }
+
+  const text = cellStr(value);
 
   const daysMatch = VALIDITY_DAYS_RE.exec(text);
   if (daysMatch) {
     let amount = parseFloat(daysMatch[1]);
     const unit = daysMatch[2].toLowerCase();
     if (unit.startsWith('w')) amount *= 7;
-    if (!Number.isFinite(amount) || amount <= 0) return { months: null, days: null };
-    return { months: null, days: Math.round(amount) };
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return { months: 0, days: null, noExpiry: true };
+    }
+    return { months: null, days: Math.round(amount), noExpiry: false };
   }
 
   const monthsMatch = VALIDITY_MONTHS_RE.exec(text);
-  if (!monthsMatch) return { months: null, days: null };
+  if (!monthsMatch) return { months: null, days: null, noExpiry: false };
   let amount = parseFloat(monthsMatch[1]);
   const unit = (monthsMatch[2] || 'months').toLowerCase();
   if (unit.startsWith('y')) amount *= 12;
-  if (!Number.isFinite(amount) || amount <= 0) return { months: null, days: null };
-  return { months: amount, days: null };
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { months: 0, days: null, noExpiry: true };
+  }
+  return { months: amount, days: null, noExpiry: false };
 }
 
 function parseValidityMonths(value) {
@@ -254,14 +280,24 @@ function buildTrainingPayload(item, employeeDbId, user) {
   const validity = parseValidity(item.validity);
   let validityMonths = validity.months;
   let validityDays = validity.days;
-  let expirationDate = parseExcelDate(item.expiration_date);
-  if (expirationDate === null && (validityMonths !== null || validityDays !== null)) {
+  let expirationDate = isNoExpiryValidity(item.expiration_date)
+    ? null
+    : parseExcelDate(item.expiration_date);
+
+  if (validity.noExpiry) {
+    // Blank validity + an explicit expiration date → keep the date, don't invent months.
+    // Explicit no-expiry markers (0, -, none, etc.) always clear expiration.
+    const validityBlank = !cellStr(item.validity);
+    if (validityBlank && expirationDate) {
+      validityMonths = null;
+      validityDays = null;
+    } else {
+      validityMonths = 0;
+      validityDays = null;
+      expirationDate = null;
+    }
+  } else if (expirationDate === null && (validityMonths !== null || validityDays !== null)) {
     expirationDate = calcExpiration(trainingDate, validityMonths, validityDays);
-  }
-  // Blank validity + blank expiration -> default 12 months. Unrecognized validity stays null.
-  if (validityMonths === null && validityDays === null && expirationDate === null && !cellStr(item.validity)) {
-    validityMonths = 12;
-    expirationDate = calcExpiration(trainingDate, 12, null);
   }
 
   return {

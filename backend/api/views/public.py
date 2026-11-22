@@ -66,6 +66,8 @@ def public_trainings(request):
             expiration_date__gte=current,
             expiration_date__lte=in10,
         )
+    elif request.query_params.get('no_expiry') == 'true':
+        qs = qs.filter(expiration_date__isnull=True)
 
     # Optional Electron-only fields when present on the model / DB
     cert_recert = request.query_params.get('cert_recert')

@@ -1,4 +1,5 @@
 export const VALIDITY_OPTIONS = [
+  { id: 'none', label: 'No expiry', days: null, months: 0 },
   { id: '14d', label: '2 weeks', days: 14, months: null },
   { id: '1m', label: '1 month', days: null, months: 1 },
   { id: '1.5m', label: '1.5 months', days: null, months: 1.5 },
@@ -13,11 +14,19 @@ export const DEFAULT_VALIDITY_OPTION = '12m';
 export function recordToValidityOption(record) {
   if (!record) return DEFAULT_VALIDITY_OPTION;
   if (Number(record.validity_days) === 14) return '14d';
+  if (Number(record.validity_days) > 0) return DEFAULT_VALIDITY_OPTION;
   if (record.validity_months != null && Number(record.validity_months) > 0) {
     const months = Number(record.validity_months);
     const match = VALIDITY_OPTIONS.find(o => o.months === months);
     if (match) return match.id;
     return `legacy-${months}`;
+  }
+  // 0 months, null months with no days, or missing expiration → No expiry
+  if (
+    Number(record.validity_months) === 0
+    || (record.validity_months == null && !record.validity_days && !record.expiration_date)
+  ) {
+    return 'none';
   }
   return DEFAULT_VALIDITY_OPTION;
 }
@@ -42,6 +51,7 @@ export function getValidityOptionsForForm(record) {
 export function formatValidityLabel(record) {
   if (!record) return '—';
   if (Number(record.validity_months) === 0 && !record.validity_days) return 'No expiry';
+  if (record.validity_months == null && !record.validity_days && !record.expiration_date) return 'No expiry';
   const optionId = recordToValidityOption(record);
   const option = VALIDITY_OPTIONS.find(o => o.id === optionId);
   if (option) return option.label;
@@ -54,6 +64,9 @@ export function formatValidityLabel(record) {
 }
 
 export function validityOptionToPayload(optionId) {
+  if (optionId === 'none') {
+    return { validity_months: 0, validity_days: null };
+  }
   const option = VALIDITY_OPTIONS.find(o => o.id === optionId)
     || (optionId?.startsWith('legacy-')
       ? { months: Number(optionId.replace('legacy-', '')), days: null }
@@ -68,7 +81,7 @@ export function validityOptionToPayload(optionId) {
 }
 
 export function calcExpirationPreview(trainingDate, optionId) {
-  if (!trainingDate || !optionId) return null;
+  if (!trainingDate || !optionId || optionId === 'none') return null;
   const option = VALIDITY_OPTIONS.find(o => o.id === optionId)
     || (optionId?.startsWith('legacy-')
       ? { months: Number(optionId.replace('legacy-', '')), days: null }
@@ -94,6 +107,7 @@ export function calcExpirationPreview(trainingDate, optionId) {
 }
 
 export function getValidityPreviewLabel(optionId) {
+  if (optionId === 'none') return 'No expiry';
   const option = VALIDITY_OPTIONS.find(o => o.id === optionId)
     || (optionId?.startsWith('legacy-')
       ? { label: `${optionId.replace('legacy-', '')} months` }

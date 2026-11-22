@@ -266,6 +266,8 @@ async function exportTrainings(params = {}) {
   } else if (params.expiring_soon === 'true') {
     where.push('t.expiration_date IS NOT NULL AND t.expiration_date >= ? AND t.expiration_date <= ?');
     vals.push(current, in10);
+  } else if (params.no_expiry === 'true') {
+    where.push('t.expiration_date IS NULL');
   }
 
   const sql = `SELECT e.employee_id AS emp_code, e.full_name, e.factory, e.line, e.team,

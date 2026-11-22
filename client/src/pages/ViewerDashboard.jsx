@@ -83,6 +83,7 @@ function buildFilterParams({
   if (filterExpiryTo) params.expiry_to = filterExpiryTo;
   if (filterStatus === 'expired') params.expired = 'true';
   if (filterStatus === 'expiring') params.expiring_soon = 'true';
+  if (filterStatus === 'no_expiry') params.no_expiry = 'true';
   return params;
 }
 
@@ -413,6 +414,7 @@ export default function ViewerDashboard() {
                 <option value="">All Expiry</option>
                 <option value="expired">Expired</option>
                 <option value="expiring">Expiring Soon</option>
+                <option value="no_expiry">No Expiry</option>
               </select>
               <select
                 value={filterCertRecert}
@@ -525,7 +527,7 @@ export default function ViewerDashboard() {
               { label: 'Training Date', value: formatDate(selected.training_date) },
               { label: 'Trainer', value: selected.trainer || '—' },
               { label: 'Validity', value: formatValidityLabel(selected) },
-              { label: 'Expiration Date', value: formatDate(selected.expiration_date) },
+              { label: 'Expiration Date', value: selected.expiration_date ? formatDate(selected.expiration_date) : 'None' },
               { label: 'Status', value: <StatusBadge status={getCertStatus(selected.expiration_date, selected.remarks)} /> },
               { label: 'Process Classification', value: selected.process_classification || '—' },
               { label: 'CERT/RE-CERT', value: certRecertLabel(selected.cert_recert) || '—' },

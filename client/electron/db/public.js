@@ -77,6 +77,8 @@ async function trainings(params = {}) {
   } else if (params.expiring_soon === 'true') {
     where.push('t.expiration_date IS NOT NULL AND t.expiration_date >= ? AND t.expiration_date <= ?');
     vals.push(current, in10);
+  } else if (params.no_expiry === 'true') {
+    where.push('t.expiration_date IS NULL');
   }
 
   const [rows] = await pool.query(

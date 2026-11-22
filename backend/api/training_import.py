@@ -49,6 +49,17 @@ VALIDITY_RE = re.compile(
     r'^\s*([\d.]+)\s*(year|years|yr|yrs|month|months|mo|mos)?\s*$',
     re.IGNORECASE,
 )
+VALIDITY_DAYS_RE = re.compile(
+    r'^\s*([\d.]+)\s*(day|days|d|week|weeks|wk|wks)\s*$',
+    re.IGNORECASE,
+)
+NO_EXPIRY_VALIDITY_KEYS = {
+    '0', '00', '000', '0.0', '0.00',
+    'na', 'none', 'null', 'nil', 'empty',
+    'noexpiry', 'noexpiration', 'noexp', 'noexpire', 'noexpirationdate', 'noexpirydate',
+    'forever', 'indefinite', 'unlimited', 'lifetime',
+    'withoutvalidity', 'novalidity', 'notapplicable',
+}
 
 
 def _norm_header(value) -> str:
@@ -123,21 +134,68 @@ def parse_take(value) -> int:
     return 1
 
 
-def parse_validity_months(value):
+def _compact_key(value: str) -> str:
+    return re.sub(r'[^a-z0-9]', '', (value or '').lower())
+
+
+def is_no_expiry_validity(value) -> bool:
+    if value is None:
+        return True
+    if isinstance(value, (int, float)) and float(value) == 0:
+        return True
     text = _cell_str(value)
     if not text:
-        return None
+        return True
+    key = _compact_key(text)
+    if not key:
+        return True  # "-", "--", etc.
+    return key in NO_EXPIRY_VALIDITY_KEYS
+
+
+def parse_validity(value):
+    """Return (months, days, no_expiry). months=0 + no_expiry means never expires."""
+    if is_no_expiry_validity(value):
+        return 0, None, True
+
+    text = _cell_str(value)
+
+    days_match = VALIDITY_DAYS_RE.match(text)
+    if days_match:
+        try:
+            amount = float(Decimal(days_match.group(1)))
+        except (InvalidOperation, ValueError):
+            return 0, None, True
+        unit = days_match.group(2).lower()
+        if unit.startswith('w'):
+            amount *= 7
+        if amount <= 0:
+            return 0, None, True
+        return None, int(round(amount)), False
+
     match = VALIDITY_RE.match(text)
     if not match:
-        return None
-    amount = Decimal(match.group(1))
+        return None, None, False
+    try:
+        amount = Decimal(match.group(1))
+    except (InvalidOperation, ValueError):
+        return None, None, False
     unit = (match.group(2) or 'months').lower()
     if unit.startswith('y'):
         amount = amount * 12
     try:
-        return float(amount)
+        months = float(amount)
     except (InvalidOperation, ValueError):
-        return None
+        return None, None, False
+    if months <= 0:
+        return 0, None, True
+    return months, None, False
+
+
+def parse_validity_months(value):
+    months, _days, no_expiry = parse_validity(value)
+    if no_expiry:
+        return 0
+    return months
 
 
 def map_classification(value: str) -> str:
@@ -327,17 +385,29 @@ def import_training_records(file_obj, user) -> dict:
                 continue
             seen_in_file.add(key)
 
-            validity_months = parse_validity_months(item.get('validity'))
-            expiration_date = parse_excel_date(item.get('expiration_date'))
-            if expiration_date is None and validity_months is not None:
+            validity_months, validity_days, no_expiry = parse_validity(item.get('validity'))
+            expiration_raw = item.get('expiration_date')
+            expiration_date = (
+                None if is_no_expiry_validity(expiration_raw)
+                else parse_excel_date(expiration_raw)
+            )
+
+            if no_expiry:
+                validity_blank = not _cell_str(item.get('validity'))
+                if validity_blank and expiration_date:
+                    # Blank validity + explicit expiration → keep the date
+                    validity_months = None
+                    validity_days = None
+                else:
+                    validity_months = 0
+                    validity_days = None
+                    expiration_date = None
+            elif expiration_date is None and (validity_months is not None or validity_days is not None):
                 expiration_date = calc_expiration(
                     training_date,
                     validity_months=validity_months,
-                    validity_days=None,
+                    validity_days=validity_days,
                 )
-            if validity_months is None and expiration_date is None:
-                validity_months = 12
-                expiration_date = calc_expiration(training_date, validity_months=12)
 
             trainings_to_create.append(Training(
                 employee=employee,
@@ -346,7 +416,7 @@ def import_training_records(file_obj, user) -> dict:
                 training_date=training_date,
                 trainer=_cell_str(item.get('trainer')),
                 validity_months=validity_months,
-                validity_days=None,
+                validity_days=validity_days,
                 expiration_date=expiration_date,
                 process_classification=map_classification(item.get('process_classification')),
                 remarks=_cell_str(item.get('remarks')),

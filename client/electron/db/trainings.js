@@ -105,6 +105,8 @@ async function list(params = {}) {
   } else if (params.expiring_soon === 'true') {
     where.push('t.expiration_date IS NOT NULL AND t.expiration_date >= ? AND t.expiration_date <= ?');
     vals.push(current, in10);
+  } else if (params.no_expiry === 'true') {
+    where.push('t.expiration_date IS NULL');
   }
 
   const sql = `${LIST_SELECT} WHERE ${where.join(' AND ')} ORDER BY t.training_date DESC, t.id DESC`;

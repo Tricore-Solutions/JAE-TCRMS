@@ -494,7 +494,7 @@ export default function Archive() {
     { label: 'Trainer', value: selected.trainer || '—' },
     { label: 'Take', value: takeLabel(selected.take) },
     { label: 'Validity', value: formatValidityLabel(selected) },
-    { label: 'Expiration Date', value: formatDate(selected.expiration_date) },
+    { label: 'Expiration Date', value: selected.expiration_date ? formatDate(selected.expiration_date) : 'None' },
     { label: 'Process Classification', value: selected.process_classification || '—' },
     { label: 'Remarks', value: selected.remarks || '—' },
     { label: 'Archived On', value: formatDateTime(selected.archived_at) },

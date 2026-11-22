@@ -262,6 +262,8 @@ def export_trainings(request):
             expiration_date__gte=current,
             expiration_date__lte=in10,
         )
+    elif request.query_params.get('no_expiry') == 'true':
+        qs = qs.filter(expiration_date__isnull=True)
 
     rows = []
     for training in qs.order_by('employee__full_name', '-training_date'):

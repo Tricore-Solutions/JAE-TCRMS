@@ -97,6 +97,7 @@ function buildFilterParams({ search, searchMode, filterFactory, filterLine, filt
   if (filterExpiryTo) params.expiry_to = filterExpiryTo;
   if (filterStatus === 'expired') params.expired = 'true';
   if (filterStatus === 'expiring') params.expiring_soon = 'true';
+  if (filterStatus === 'no_expiry') params.no_expiry = 'true';
   return params;
 }
 
@@ -655,6 +656,7 @@ export default function Training() {
             <option value="">All Expiry</option>
             <option value="expired">Expired</option>
             <option value="expiring">Expiring Soon</option>
+            <option value="no_expiry">No Expiry</option>
           </select>
           <select
             value={filterCertRecert}
@@ -904,9 +906,18 @@ export default function Training() {
         {form.training_date && form.validity_option && !(form.category === 'Orientation' && !withValidity) && (
           <div className="mt-4 bg-gray-100/50 rounded-lg p-3">
             <p className="text-xs text-gray-500">
-              Calculated expiration: <span className="text-gray-900 font-medium">
-                {formatDate(calcExpirationPreview(form.training_date, form.validity_option))}
-              </span> ({getValidityPreviewLabel(form.validity_option)} from training date)
+              {form.validity_option === 'none' ? (
+                <>
+                  Calculated expiration: <span className="text-gray-900 font-medium">None</span>
+                  {' '}(No expiry)
+                </>
+              ) : (
+                <>
+                  Calculated expiration: <span className="text-gray-900 font-medium">
+                    {formatDate(calcExpirationPreview(form.training_date, form.validity_option))}
+                  </span> ({getValidityPreviewLabel(form.validity_option)} from training date)
+                </>
+              )}
             </p>
           </div>
         )}
@@ -934,7 +945,7 @@ export default function Training() {
               { label: 'Training Date', value: formatDate(selected.training_date) },
               { label: 'Trainer', value: selected.trainer || '—' },
               { label: 'Validity', value: formatValidityLabel(selected) },
-              { label: 'Expiration Date', value: formatDate(selected.expiration_date) },
+              { label: 'Expiration Date', value: selected.expiration_date ? formatDate(selected.expiration_date) : 'None' },
               { label: 'Status', value: <StatusBadge status={getCertStatus(selected.expiration_date, selected.remarks)} /> },
               { label: 'Process Classification', value: selected.process_classification || '—' },
               { label: 'CERT/RE-CERT', value: certRecertLabel(selected.cert_recert) || '—' },
