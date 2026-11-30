@@ -17,6 +17,8 @@ const HEADER_ALIASES = {
   'employment': 'employment_status',
   'employment status': 'employment_status',
   'date hired': 'hire_date',
+  'date hired (yyyy-mm-dd)': 'hire_date',
+  'date hired (mm/dd/yyyy)': 'hire_date',
   'team': 'team',
   'line': 'line',
   'classification': 'process_classification',
@@ -27,8 +29,12 @@ const HEADER_ALIASES = {
   'validity (year / months)': 'validity',
   'validity': 'validity',
   'training date': 'training_date',
+  'training date (yyyy-mm-dd)': 'training_date',
+  'training date (mm/dd/yyyy)': 'training_date',
   'trainer': 'trainer',
   'expiration': 'expiration_date',
+  'expiration (yyyy-mm-dd)': 'expiration_date',
+  'expiration (mm/dd/yyyy)': 'expiration_date',
   'remarks': 'remarks',
   'factory (1st / 2nd)': 'factory',
   'factory': 'factory',
@@ -120,6 +126,23 @@ function parseExcelDate(value) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
     const d = new Date(`${iso}T00:00:00Z`);
     if (!Number.isNaN(d.getTime())) return iso;
+  }
+  // Display/export format: MM/DD/YYYY
+  const mdy = text.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (mdy) {
+    const month = Number(mdy[1]);
+    const day = Number(mdy[2]);
+    const year = Number(mdy[3]);
+    const d = new Date(Date.UTC(year, month - 1, day));
+    if (
+      !Number.isNaN(d.getTime())
+      && d.getUTCFullYear() === year
+      && d.getUTCMonth() === month - 1
+      && d.getUTCDate() === day
+    ) {
+      return `${year}-${pad(month)}-${pad(day)}`;
+    }
+    return null;
   }
   const num = Number(text);
   if (!Number.isNaN(num)) return serialToISO(num);
@@ -368,6 +391,21 @@ function mapHeaders(headerRow) {
   return mapping;
 }
 
+/** Non-blank header labels that are not in HEADER_ALIASES (preserve order). */
+function unrecognizedHeaders(headerRow) {
+  const seen = new Set();
+  const out = [];
+  for (const cell of headerRow || []) {
+    const label = cellStr(cell);
+    if (!label) continue;
+    if (HEADER_ALIASES[normHeader(cell)]) continue;
+    if (seen.has(label)) continue;
+    seen.add(label);
+    out.push(label);
+  }
+  return out;
+}
+
 function rowDict(values, headerMap) {
   const data = {};
   for (const [key, idx] of Object.entries(headerMap)) {
@@ -387,6 +425,7 @@ function readImportRows(bytes) {
 
   const headerRow = matrix[0];
   const headerMap = mapHeaders(headerRow);
+  const unrecognizedColumns = unrecognizedHeaders(headerRow);
   const required = ['employee_id', 'title', 'training_date'];
   const missing = required.filter((k) => !(k in headerMap));
   if (missing.length) {
@@ -404,12 +443,12 @@ function readImportRows(bytes) {
     if (!employeeId && !title) continue;
     parsed.push({ row: i + 1, ...raw, employee_id: employeeId, title });
   }
-  return parsed;
+  return { rows: parsed, unrecognizedColumns };
 }
 
 async function importTrainingRecords(bytes, user) {
   const pool = getPool();
-  const rows = readImportRows(bytes);
+  const { rows, unrecognizedColumns } = readImportRows(bytes);
   if (!rows.length) throw apiError('No data rows found in the Excel file.', 400);
 
   const [existingTeamRows] = await pool.query(
@@ -600,6 +639,7 @@ async function importTrainingRecords(bytes, user) {
     duplicates_skipped: 0,
     errors: errors.slice(0, 50),
     error_count: errors.length,
+    unrecognized_columns: unrecognizedColumns,
   };
 }
 

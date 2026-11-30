@@ -190,7 +190,10 @@ export default function ViewerDashboard() {
         toast('No records to export for the current filters.', 'warning');
         return;
       }
-      const today = new Date().toISOString().split('T')[0];
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const isoDate = (v) => (v ? String(v).slice(0, 10) : '');
       const rows = records.map((r) => ({
         'Employee ID': r.emp_code || '',
         'Full Name': r.employee_name || '',
@@ -202,14 +205,14 @@ export default function ViewerDashboard() {
         Category: r.category || '',
         Take: TAKE_OPTIONS.find((o) => o.value === r.take)?.label || `${r.take || 1}st Take`,
         Validity: formatValidityLabel(r),
-        'Training Date': formatDate(r.training_date, ''),
+        'Training Date (YYYY-MM-DD)': isoDate(r.training_date),
         Trainer: r.trainer || '',
-        Expiration: r.expiration_date ? formatDate(r.expiration_date, '') : 'No expiry',
+        'Expiration (YYYY-MM-DD)': r.expiration_date ? isoDate(r.expiration_date) : 'No expiry',
         'CERT/RE-CERT': certRecertLabel(r.cert_recert),
         'Passed/Failed': r.pass_fail === 'Failed' ? 'Failed' : r.pass_fail === 'Passed' ? 'Passed' : '',
         Remarks: r.remarks === 'INACTIVE' ? 'INACTIVE' : r.remarks === 'ACTIVE' ? 'ACTIVE' : '',
       }));
-      exportJsonToXLSX(rows, 'Training Records', `JAE-TRMS-Public-Training-Records-${today}.xlsx`);
+      exportJsonToXLSX(rows, 'Training Records', `JAE-TRMS-Public-Training-Records-${stamp}.xlsx`);
       toast(`Exported ${rows.length} records to Excel.`, 'success');
     } catch {
       toast('Export failed.', 'error');
@@ -253,11 +256,11 @@ export default function ViewerDashboard() {
     { key: 'validity', label: 'Validity', render: (_, row) => (
       <span className="text-sm text-gray-700">{formatValidityLabel(row)}</span>
     )},
-    { key: 'training_date', label: 'Training Date', render: (v) => formatDate(v) },
+    { key: 'training_date', label: 'Training Date (MM/DD/YYYY)', render: (v) => formatDate(v) },
     { key: 'trainer', label: 'Trainer', render: (v) => (
       <span className="text-sm text-gray-600">{v || '—'}</span>
     )},
-    { key: 'expiration_date', label: 'Expiration', render: (v) => {
+    { key: 'expiration_date', label: 'Expiration (MM/DD/YYYY)', render: (v) => {
       const urgency = getExpirationUrgency(v);
       const colorClass = urgency === 'valid'
         ? 'text-green-600'

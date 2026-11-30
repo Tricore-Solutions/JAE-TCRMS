@@ -20,6 +20,8 @@ HEADER_ALIASES = {
     'employment': 'employment_status',
     'employment status': 'employment_status',
     'date hired': 'hire_date',
+    'date hired (yyyy-mm-dd)': 'hire_date',
+    'date hired (mm/dd/yyyy)': 'hire_date',
     'team': 'team',
     'line': 'line',
     'classification': 'process_classification',
@@ -30,8 +32,12 @@ HEADER_ALIASES = {
     'validity (year / months)': 'validity',
     'validity': 'validity',
     'training date': 'training_date',
+    'training date (yyyy-mm-dd)': 'training_date',
+    'training date (mm/dd/yyyy)': 'training_date',
     'trainer': 'trainer',
     'expiration': 'expiration_date',
+    'expiration (yyyy-mm-dd)': 'expiration_date',
+    'expiration (mm/dd/yyyy)': 'expiration_date',
     'remarks': 'remarks',
     'factory (1st / 2nd)': 'factory',
     'factory': 'factory',
@@ -94,6 +100,14 @@ def parse_excel_date(value):
         return date.fromisoformat(text[:10])
     except ValueError:
         pass
+    # Display/export format: MM/DD/YYYY
+    mdy = re.match(r'^(\d{1,2})/(\d{1,2})/(\d{4})$', text)
+    if mdy:
+        month, day, year = int(mdy.group(1)), int(mdy.group(2)), int(mdy.group(3))
+        try:
+            return date(year, month, day)
+        except ValueError:
+            return None
     try:
         return (datetime(1899, 12, 30) + timedelta(days=float(text))).date()
     except (OverflowError, ValueError):
@@ -293,6 +307,23 @@ def _map_headers(header_row) -> dict:
     return mapping
 
 
+def _unrecognized_headers(header_row) -> list[str]:
+    """Return non-blank header labels that are not in HEADER_ALIASES (preserve order)."""
+    seen = set()
+    out = []
+    for cell in header_row or ():
+        label = _cell_str(cell)
+        if not label:
+            continue
+        if HEADER_ALIASES.get(_norm_header(cell)):
+            continue
+        if label in seen:
+            continue
+        seen.add(label)
+        out.append(label)
+    return out
+
+
 def _row_dict(values, header_map) -> dict:
     data = {}
     for key, idx in header_map.items():
@@ -300,7 +331,7 @@ def _row_dict(values, header_map) -> dict:
     return data
 
 
-def read_import_rows(file_obj) -> list[dict]:
+def read_import_rows(file_obj) -> tuple[list[dict], list[str]]:
     wb = load_workbook(file_obj, read_only=True, data_only=True)
     try:
         ws = wb.active
@@ -311,6 +342,7 @@ def read_import_rows(file_obj) -> list[dict]:
             raise ValueError('The Excel file is empty.')
 
         header_map = _map_headers(header_row)
+        unrecognized_columns = _unrecognized_headers(header_row)
         required = {'employee_id', 'title', 'training_date'}
         missing = required - set(header_map)
         if missing:
@@ -334,13 +366,13 @@ def read_import_rows(file_obj) -> list[dict]:
             if not employee_id and not title:
                 continue
             parsed.append({'row': excel_row_num, **raw, 'employee_id': employee_id, 'title': title})
-        return parsed
+        return parsed, unrecognized_columns
     finally:
         wb.close()
 
 
 def import_training_records(file_obj, user) -> dict:
-    rows = read_import_rows(file_obj)
+    rows, unrecognized_columns = read_import_rows(file_obj)
     if not rows:
         raise ValueError('No data rows found in the Excel file.')
 
@@ -539,4 +571,5 @@ def import_training_records(file_obj, user) -> dict:
         'duplicates_skipped': skipped_duplicates,
         'errors': errors[:50],
         'error_count': len(errors),
+        'unrecognized_columns': unrecognized_columns,
     }

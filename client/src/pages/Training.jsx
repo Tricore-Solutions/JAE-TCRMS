@@ -320,7 +320,10 @@ export default function Training() {
         toast('No records to export for the current filters.', 'warning');
         return;
       }
-      const today = new Date().toISOString().split('T')[0];
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const isoDate = (v) => (v ? String(v).slice(0, 10) : '');
       const rows = res.data.map((r) => ({
         'Employee ID': r.emp_code || '',
         'Full Name': r.full_name || '',
@@ -332,14 +335,14 @@ export default function Training() {
         'Category': r.category || '',
         'Take': TAKE_OPTIONS.find(o => o.value === r.take)?.label || `${r.take || 1}st Take`,
         'Validity': formatValidityLabel(r),
-        'Training Date': formatDate(r.training_date, ''),
+        'Training Date (YYYY-MM-DD)': isoDate(r.training_date),
         'Trainer': r.trainer || '',
-        'Expiration': r.expiration_date ? formatDate(r.expiration_date, '') : 'No expiry',
+        'Expiration (YYYY-MM-DD)': r.expiration_date ? isoDate(r.expiration_date) : 'No expiry',
         'CERT/RE-CERT': certRecertLabel(r.cert_recert),
         'Passed/Failed': r.pass_fail === 'Failed' ? 'Failed' : r.pass_fail === 'Passed' ? 'Passed' : '',
         'Remarks': r.remarks === 'INACTIVE' ? 'INACTIVE' : r.remarks === 'ACTIVE' ? 'ACTIVE' : '',
       }));
-      exportJsonToXLSX(rows, 'Training Records', `JAE-TRMS-Training-Report-${today}.xlsx`);
+      exportJsonToXLSX(rows, 'Training Records', `JAE-TRMS-Training-Report-${stamp}.xlsx`);
       toast(`Exported ${rows.length} records to Excel.`, 'success');
     } catch {
       toast('Export failed.', 'error');
@@ -487,11 +490,11 @@ export default function Training() {
     { key: 'validity', label: 'Validity', render: (_, row) => (
       <span className="text-sm text-gray-700">{formatValidityLabel(row)}</span>
     )},
-    { key: 'training_date', label: 'Training Date', render: v => formatDate(v) },
+    { key: 'training_date', label: 'Training Date (MM/DD/YYYY)', render: v => formatDate(v) },
     { key: 'trainer', label: 'Trainer', render: v => (
       <span className="text-sm text-gray-600">{v || '—'}</span>
     )},
-    { key: 'expiration_date', label: 'Expiration', render: v => {
+    { key: 'expiration_date', label: 'Expiration (MM/DD/YYYY)', render: v => {
       const urgency = getExpirationUrgency(v);
       const colorClass = urgency === 'valid'
         ? 'text-green-600'
@@ -1054,6 +1057,18 @@ export default function Training() {
                 </div>
               ))}
             </dl>
+            {importResult.unrecognized_columns?.length > 0 && (
+              <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+                <p className="text-sm text-amber-900">
+                  <span className="font-medium">Unrecognized column{importResult.unrecognized_columns.length !== 1 ? 's' : ''} ignored:</span>
+                  {' '}
+                  {importResult.unrecognized_columns.join(', ')}
+                </p>
+                <p className="text-xs text-amber-800/80 mt-1">
+                  These columns are not in the import template and were skipped.
+                </p>
+              </div>
+            )}
             {importResult.errors?.length > 0 && (
               <div className="mt-4">
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
